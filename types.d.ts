@@ -48,6 +48,7 @@ interface Api {
   pick(item: Item, candidate: number): Promise<void>
   projectMenu(name: string): Promise<void>
   removeProject(name: string): Promise<void> // smoke.mjs; the page goes through projectMenu
+  carry(items: Item[], to: string, move: boolean): Promise<void> // smoke.mjs; the page goes through menu (Move to, Copy to)
   openFolder(d?: string): Promise<string | null> // the project's name; no folder given, a dialog asks
   searchSites(): Promise<string[]>
   search(site: string, q: string): Promise<void> // opens the site's search in the browser

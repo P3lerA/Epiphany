@@ -469,10 +469,30 @@ const capybara = () => { const l = readJson(path.join(__dirname, 'capybara_s_pla
 // Right-click on a picture. Delete goes to the Recycle Bin, so no confirm.
 const remove = async item => {
   for (const f of [item.file, json(item.file), txt(item.file)]) if (fs.existsSync(f)) await shell.trashItem(f)
-  const m = jsonl(item.project), name = path.basename(item.file)
-  fs.writeFileSync(m, fs.readFileSync(m, 'utf8').split('\n').filter(l => { try { return l && path.win32.basename(JSON.parse(l).file) !== name } catch { return true } }).join('\n') + '\n') // one cut off stays
+  unlist(item)
   fs.rmSync(thumbPath(item), { force: true })
   send('removed', item.file)
+}
+// Its line out of its project's meta.jsonl; one cut off stays.
+const unlist = item => {
+  const m = jsonl(item.project), name = path.basename(item.file)
+  fs.writeFileSync(m, fs.readFileSync(m, 'utf8').split('\n').filter(l => { try { return l && path.win32.basename(JSON.parse(l).file) !== name } catch { return true } }).join('\n') + '\n')
+}
+// Right-click > Move to, Copy to: pictures into another project, with what its .epiphany keeps about them (sidecar, caption, square)
+// and their records (page, time); a name taken there gets a number, as a drop's does. Onto another drive: copied, then the old goes.
+const carry = (items, to, move) => {
+  const d = dir(to), moved = items.filter(i => i.project !== to)
+  const go = (a, b) => { if (!fs.existsSync(a)) return; if (!move) return fs.copyFileSync(a, b); try { fs.renameSync(a, b) } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(a, b); fs.rmSync(a) } }
+  for (const item of moved) {
+    let name = path.basename(item.file)
+    for (let k = 1; fs.existsSync(path.join(d, name)); k++) name = `${k}_${path.basename(item.file)}`
+    const file = path.join(d, name)
+    for (const [a, b] of [[item.file, file], [json(item.file), json(file)], [txt(item.file), txt(file)], [thumbPath(item), thumbPath({ file })]]) go(a, b)
+    fs.appendFileSync(jsonl(to), JSON.stringify({ file: name, src: item.src, page: item.page, time: item.time }) + '\n')
+    if (move) { unlist(item); send('removed', item.file) }
+    enrich({ file, src: item.src, page: item.page, time: item.time, project: to }).then(e => send('saved', e))
+  }
+  note(`${moved.length} ${move ? 'moved' : 'copied'} to ${to}`)
 }
 
 // Manual lookup for any picture, including right-click saves that have no sidecar.
@@ -671,6 +691,9 @@ const menu = items => void Menu.buildFromTemplate([
   { label: 'Run the tagger', click: () => tag(items) },
   { label: 'Edit', submenu: [['quality', 'Quality'], ['copyright', 'Series'], ['character', 'Characters'], ['artist', 'Artists']].map(([field, label]) => ({ label: label + '…',
     click: () => send('edit', { items, field, label, ...field === 'quality' && { options: profile().qualities.split(',').map(t => t.trim()).filter(Boolean) } }) })) }, // quality: the profile's words to pick from
+  // ponytail: every project in a submenu; a long list of them wants a search box
+  ...[['Move to', true], ['Copy to', false]].map(([label, move]) => ({ label, submenu: projects().filter(p => !items.every(i => i.project === p))
+    .map(p => ({ label: p, click: () => { try { carry(items, p, move) } catch (e) { note(e.message, true) } } })) })).filter(m => m.submenu.length),
   { label: 'Export', click: () => exportItems(items) },
   { type: 'separator' },
   { label: 'Delete', click: async () => { for (const i of items) await remove(i) } }
@@ -720,7 +743,7 @@ const installGdl = async () => {
 }
 
 const HANDLERS = { list, projects, newProject, getSettings: settings, setSettings: v => { writeJson(SETTINGS, v); if (!v.aliases !== !aliasing()) useAliases(v.aliases) }, profiles: () => PROFILES, getCaption, setCaption, setField, open, editTemplate, templateInfo, resetTemplate,
-  capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred, oauth, stopTask, paste, importFiles, share: shareItem,
+  capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, carry, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred, oauth, stopTask, paste, importFiles, share: shareItem,
   checkUpdate, update, instruments, instrumentList, exportExtension, installGdl, export: exportItems,
   safe: () => app.commandLine.hasSwitch('safe'), // launched with -safe (or --safe)
   tagWiki, tagsFor, tag, installTagger, removeTagger: tagger.remove, devtools: () => win.webContents.toggleDevTools(), restart: () => { app.relaunch(); app.quitting = true; app.quit() } } // debug mode; quit, not exit, so the window's bounds are saved

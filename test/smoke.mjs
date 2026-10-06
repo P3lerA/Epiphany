@@ -211,6 +211,17 @@ step('a project left out of the Lobby, and back', async () => {
   await js(`lobbyToggle(${n})`)
   assert.equal(await js(`return shown($('#lobby')).length`), lobby)
 })
+step('Copy to, Move to: a picture with its sidecar, caption and record into another project, a name taken there numbered', async () => {
+  const n = JSON.stringify(opened), x = path.join(outside, '.epiphany')
+  await js(`await api.carry(items.filter(i => i.project === 'default' && i.file.endsWith('booru1.webp')), ${n}, false)`)
+  await until(`items.some(i => i.project === ${n} && i.file.endsWith('booru1.webp'))`, 'copied')
+  assert.ok(fs.existsSync(path.join(data, 'booru1.webp')) && fs.existsSync(path.join(x, 'booru1.webp.json')) && fs.existsSync(path.join(x, 'booru1.webp.txt')))
+  await js(`await api.carry(items.filter(i => i.project === ${n} && i.file.endsWith('booru1.webp')), 'default', true)`)
+  await until(`items.some(i => i.file.endsWith('1_booru1.webp')) && !items.some(i => i.project === ${n} && i.file.endsWith('booru1.webp'))`, 'moved back, numbered')
+  assert.ok(!fs.existsSync(path.join(outside, 'booru1.webp')) && !fs.existsSync(path.join(x, 'booru1.webp.json')) && fs.existsSync(path.join(own, '1_booru1.webp.json')))
+  assert.ok(!fs.readFileSync(path.join(x, 'meta.jsonl'), 'utf8').includes('booru1'))
+  assert.equal(await js(`return items.find(i => i.file.endsWith('1_booru1.webp')).page`), 'https://example.com/post')
+})
 step('an opened folder removed from Epiphany: the folder stays', async () => {
   const n = JSON.stringify(opened)
   await js(`await api.removeProject(${n})`)
