@@ -18,7 +18,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 // The library: two danbooru pictures sharing tags (so piles form), a right-click save without a sidecar, one whose sidecar was cut off.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'epiphany-smoke-')), data = path.join(home, 'project', 'default'), own = path.join(data, '.epiphany')
 fs.mkdirSync(own, { recursive: true })
-const booru = { category: 'danbooru', id: 1, tag_string_general: '1girl solo', tag_string_character: 'hatsune_miku', tag_string_copyright: 'vocaloid', tag_string_artist: 'someone', rating: 'g' }
+const booru = { category: 'danbooru', id: 1, tag_string_general: '1girl solo', tag_string_character: 'hatsune_miku', tag_string_copyright: 'vocaloid', tag_string_artist: 'someone', rating: 'g', score: 70 }
 const pics = { 'booru1.webp': booru, 'booru2.webp': booru, 'saved.webp': null, 'broken.webp': '{' }
 for (const [f, j] of Object.entries(pics)) {
   fs.copyFileSync(path.join(import.meta.dirname, 'half.webp'), path.join(data, f))
@@ -108,7 +108,7 @@ step('right-click on Series: the pictures with none, on the grid; again, all', a
 step('preview shows the tags, the head from the sidecar under them', async () => {
   await js(`shown(page()).find(i => i.dataset.file.endsWith('booru1.webp')).click()`); await until('dlg.open', 'preview open')
   await until(`dlg.querySelector('textarea').value === '1girl, solo'`, 'tags')
-  assert.equal(await js(`return dlg.querySelector('.head').textContent`), 'general, hatsune miku, vocaloid, @someone')
+  assert.equal(await js(`return dlg.querySelector('.head').textContent`), 'best quality, general, hatsune miku, vocaloid, @someone')
   assert.equal(await js(`return dlg.querySelector('.tagged').textContent`), 'Tags from danbooruLook up / Tag')
   await js('dlg.close()')
 })
@@ -130,6 +130,14 @@ step('a field written by hand for several: the page and the heads follow, the ta
   const c = await js(`return api.getCaption(items.find(i => i.file.endsWith('booru1.webp')))`)
   assert.match(c.head, /kagamine rin, hatsune miku/)
   assert.equal(c.tags, 'solo, smiling') // an old name read as the current one; the .txt as written (above)
+})
+step('quality from the booru score, and off', async () => {
+  const q = `items.find(i => i.file.endsWith('booru1.webp')).quality`
+  await until(`${q} === 'best quality'`, 'from its score')
+  await js(`location.hash = '#general'; const c = $('#general [name=scored]'); c.click(); c.dispatchEvent(new Event('change', { bubbles: true }))`)
+  await until(`${q} === ''`, 'off: none')
+  await js(`const c = $('#general [name=scored]'); c.click(); c.dispatchEvent(new Event('change', { bubbles: true })); location.hash = ''`)
+  await until(`${q} === 'best quality'`, 'on again')
 })
 step("Settings' button opens it, and closes it back to the page under it", async () => {
   await js(`location.hash = '#projects'`); await until(`location.hash === '#projects'`, 'projects')

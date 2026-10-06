@@ -34,6 +34,7 @@ const settingsUI = profiles => {
   general.querySelector('[name=lookup]').checked = s.lookup
   general.querySelector('[name=autotag]').checked = s.autotag
   general.querySelector('[name=aliases]').checked = s.aliases
+  general.querySelector('[name=scored]').checked = s.scored
   Object.assign(general.querySelector('[name=safe]'), { checked: !!s.safe || safeCli, disabled: safeCli })
   general.querySelector('[name=accept]').value = s.accept
   general.querySelector('[name=debug]').checked = !!s.debug
@@ -50,6 +51,7 @@ const settingsUI = profiles => {
     if (e.target.name === 'engine') drawScope()
     if (e.target.name === 'debug') debug()
     if (e.target.name === 'safe') { setSafe(s.safe); applyFilters() }
+    if (e.target.name === 'scored') reread() // the heads and Statistics' quality, anew
   }
 
   const sites = $('#sites ul')

@@ -19,7 +19,7 @@ interface Item {
 interface Profile { caption: string; qualities: string; scores: string; spaces: boolean }
 
 interface Settings {
-  project: string; quote: string; lookup: boolean; sites: string[]; engine: string; accept: number; autotag: boolean; aliases: boolean; safe?: boolean; debug?: boolean; ethereal?: boolean
+  project: string; quote: string; lookup: boolean; sites: string[]; engine: string; accept: number; autotag: boolean; aliases: boolean; scored: boolean; safe?: boolean; debug?: boolean; ethereal?: boolean
   profile: string; overrides: Partial<Record<keyof Profile, string | boolean>>
   folders: Record<string, string> // projects opened from elsewhere (Projects > Open folder): name -> path
   hideInLobby: string[] // projects the Lobby leaves out

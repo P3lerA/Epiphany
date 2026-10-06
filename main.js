@@ -16,7 +16,7 @@ const PORT = Number(process.env.EPIPHANY_PORT) || 7676 // 7777 collides with AIR
 const HOME = process.env.EPIPHANY_HOME || (app.isPackaged ? app.getPath('userData') : __dirname)
 const SETTINGS = path.join(HOME, 'settings.json')
 const WIN = path.join(HOME, 'window.json') // last window bounds; separate file so renderer settings saves never clobber it
-const DEFAULTS = { project: 'default', quote: 'advice', lookup: true, sites: ['danbooru', 'gelbooru'], profile: 'anima', overrides: {}, accept: 90, autotag: true, engine: 'danbooru', aliases: false,
+const DEFAULTS = { project: 'default', quote: 'advice', lookup: true, sites: ['danbooru', 'gelbooru'], profile: 'anima', overrides: {}, accept: 90, autotag: true, engine: 'danbooru', aliases: false, scored: true,
   folders: {}, hideInLobby: [], instruments: {} } // folders: projects opened from elsewhere, name -> path; hideInLobby: projects the Lobby leaves out; instruments: the installed ones, name -> true
 let win
 const MAC = process.platform === 'darwin'
@@ -46,7 +46,8 @@ if (settings().debug && !app.commandLine.hasSwitch('remote-debugging-port')) app
 // A profile's caption template can live in captions/<profile>.md, edited in the user's editor: one piece per line, <!-- notes --> ignored.
 const templateFile = () => path.join(HOME, 'captions', settings().profile + '.md')
 const template = () => fs.existsSync(templateFile()) ? fs.readFileSync(templateFile(), 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/\r?\n/g, ',') : null
-const profile = () => { const s = settings(), t = template(); return { ...PROFILES[s.profile], ...s.overrides, ...(t != null && { caption: t }) } }
+// scored off (Settings > General): no quality from the booru score, the profile's scores as if empty.
+const profile = () => { const s = settings(), t = template(); return { ...PROFILES[s.profile], ...s.overrides, ...!s.scored && { scores: '' }, ...(t != null && { caption: t }) } }
 const editTemplate = () => {
   const f = templateFile()
   if (!fs.existsSync(f)) {
