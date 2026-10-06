@@ -33,10 +33,11 @@ const POST = {
 }
 const postUrl = p => POST[p.category]?.(p.id)
 
-// The page of just this picture, where its sidecar (j) tells: its booru post (the booru it was matched on too), a pixiv work
-// (range: which of its pictures), an E-Hentai image page (on the domain it came from, from: some are ExHentai's only).
+// The page of just this picture, where its sidecar (j) tells: its booru post (the booru it was matched on too), a pixiv work or a
+// tweet (range: which of its pictures), an E-Hentai image page (on the domain it came from, from: some are ExHentai's only).
 const own = (j, from) => postUrl(j.booru ?? j) ? { page: postUrl(j.booru ?? j) }
   : j.category === 'pixiv' ? { page: `https://www.pixiv.net/artworks/${j.id}`, range: String((j.num ?? 0) + 1) }
+  : j.category === 'twitter' && j.tweet_id ? { page: `https://x.com/i/status/${j.tweet_id}`, range: String(j.num ?? 1) } // its num counts from 1, pixiv's from 0
   : j.category === 'exhentai' ? { page: `https://${EH.test(new URL(from).host) ? new URL(from).host : 'e-hentai.org'}/s/${j.image_token}/${j.gid}-${j.num}` } : null
 
 // How much of a page a pull takes (gallery-dl --range). A page showing one picture of a gallery: that one (E-Hentai's /s/, which
@@ -58,6 +59,7 @@ if (require.main === module) {
   assert.deepEqual(own({ category: 'pixiv', id: 5, booru: { category: 'danbooru', id: 7 } }, 'https://www.pixiv.net/artworks/5'), { page: 'https://danbooru.donmai.us/posts/7' })
   assert.deepEqual(own({ category: 'pixiv', id: 5, num: 2 }, 'https://www.pixiv.net/users/1'), { page: 'https://www.pixiv.net/artworks/5', range: '3' })
   assert.deepEqual(own({ category: 'exhentai', gid: 9, num: 3, image_token: 'ab' }, 'https://exhentai.org/g/9/x/'), { page: 'https://exhentai.org/s/ab/9-3' })
+  assert.deepEqual(own({ category: 'twitter', tweet_id: '12', num: 2 }, 'https://x.com/a/media'), { page: 'https://x.com/i/status/12', range: '2' })
   assert.equal(own({ category: 'twitter' }, 'https://x.com/a'), null)
   assert.equal(range('https://e-hentai.org/s/ab/9-3'), '1')
   assert.equal(range('https://hitomi.la/reader/123.html#7'), '7')

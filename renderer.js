@@ -382,8 +382,8 @@ api.onRemoved(file => {
   refreshPiles()
 })
 api.onSaved(i => {
-  if (i.replace) { // same picture, fresher facts (tags looked up)
-    items[items.findIndex(x => x.file === i.file)] = i
+  if (i.replace) { // same picture, fresher facts (tags looked up), over what it had (a shared one there already comes as its file)
+    const k = items.findIndex(x => x.file === i.file); i = items[k] = { ...items[k], ...i }
     document.querySelectorAll('.grid img').forEach(img => { if (img.dataset.file === i.file) decorate(img, i) })
     if (dlg.open && cur.file === i.file) preview(i)
   } else {

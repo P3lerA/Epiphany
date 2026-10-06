@@ -335,21 +335,29 @@ const importFiles = paths => {
   }
   note(`${files.length} imported`)
 }
-// A shared picture (share.js): pulled as its sharer got it, then what they wrote by hand, over what the lookups found.
+// A shared picture (share.js), found by its name: in the project already, else got as its sharer got it (one gallery-dl finds there
+// already counts); one alone is it, and none of several not so named. Then what they wrote by hand, over what its lookup found.
 const importShared = async s => {
-  const got = s.src ? await save({ src: s.src, page: s.page }) : await pull({ page: s.page, range: s.range }), list = [got].flat()
-  await Promise.all([got.looked, ...list.map(i => i.looked)])
-  const item = list.find(i => path.basename(i.file) === s.name) ?? list[0], j = sidecar(item)
+  const d = dir(), name = s.name && path.basename(s.name), at = file => ({ file, page: s.page, project: settings().project })
+  let list, there = PICTURE.test(name) && fs.existsSync(path.join(d, name))
+  if (there) list = [at(path.join(d, name))]
+  else try { list = [s.src ? await save({ src: s.src, page: s.page }) : await pull({ page: s.page, range: s.range })].flat() }
+  catch (e) { if (!e.had?.length) throw e; list = e.had.map(at); there = true }
+  const item = list.find(i => path.basename(i.file) === name) ?? (list.length === 1 ? list[0] : null)
+  if (!item) throw new Error(`Can't tell the shared one among ${list.length} from ${new URL(s.page).host}`)
+  if (there) note('Already there')
+  await item.looked
+  const j = sidecar(item)
   if (Object.keys(s.edit).length) { j.edit = { ...j.edit, ...s.edit }; writeJson(json(item.file), j) }
   if (s.tags !== undefined) fs.writeFileSync(txt(item.file), s.tags)
   enrich(item).then(e => send('saved', { ...e, replace: true }))
 }
 // Preview > More > Share: the line on the clipboard; the tags only if they were written by hand. Its source: the picture's own page
-// (sites.js), else where it came from: a right-click save's image, or the page it was pulled from (maybe several: the name finds it).
+// (sites.js), else where it came from: a right-click save's image, or the page it was pulled from; its name, to find it by.
 // One not on the web (dropped, found at a project's root: a file: page) and on no booru has nothing another Epiphany could pull.
 const shareItem = async item => {
   const j = sidecar(item), t = tagsOf(item.file)
-  const at = own(j, item.page) ?? { page: item.page, ...item.src !== item.page && { src: item.src }, name: path.basename(item.file) }
+  const at = { ...own(j, item.page) ?? { page: item.page, ...item.src !== item.page && { src: item.src } }, name: path.basename(item.file) }
   if (!/^https?:\/\//.test(at.page)) return note('Not on the web: nothing to share', true)
   await clipboard.writeText(share.make(at, j.edit, fs.existsSync(txt(item.file)) && t !== tagLine(facts(j).tags) ? t : undefined))
   note('Share line copied')
@@ -381,7 +389,7 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
   // (+ how many files it has). A new picture goes into the grid and the lookups as it lands. Out of how many: when the page is one
   // post that says (a gallery, a pixiv work, a tweet), as many as the range takes of them; a page of posts doesn't say.
   const [a, b] = r.split('-'), most = b === undefined ? 1 : b === '' ? Infinity : b - a + 1
-  const items = []
+  const items = [], had = [] // had: ones already there
   const land = file => {
     const j = readJson(json(file), {})
     const item = gone ? { file } : record({ file, src: page, page, time: new Date().toISOString() }, s.project)
@@ -396,18 +404,17 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
     const lines = (rest + c).split('\n'); rest = lines.pop()
     for (const l of lines.map(l => l.trim()).filter(Boolean)) try {
       if (l.startsWith('+')) total = ++posts === 1 && parseInt(l.slice(1)) ? Math.min(parseInt(l.slice(1)), most) : undefined
-      else { if (!l.startsWith('# ')) land(path.join(d, path.basename(l))); tick(++n, total) }
+      else { const f = path.join(d, path.basename(l)); l.startsWith('# ') ? had.push(f) : land(f); tick(++n, total) }
     } catch (e) { broke ??= e }
   })
   const failed = await g.then(() => broke, e => e) // what arrived before a failure or a stop is kept all the same
   for (const f of fs.readdirSync(d)) if (!before.has(f) && f.endsWith('.part')) fs.rmSync(path.join(d, f), { force: true })
   if (gone) for (const i of items) for (const f of [i.file, json(i.file)]) fs.rmSync(f, { force: true })
   if (looking?.stopped) looking = null // lookups stopped by their ✕ stay so to the end of the pull (lookSoon)
-  items.looked = lookups // a shared picture's own fields go on once these are done
   if (stop.asked) throw Object.assign(new Error(items.length ? `Stopped, ${items.length} kept` : 'Stopped'), { quiet: true })
   if (failed && !items.length && /Unsupported URL/.test(failed.message)) throw new Error(`Can't pull from ${new URL(page).host}`) // no site gallery-dl knows
   if (failed) throw items.length ? new Error(`${items.length} kept, then: ${failed.message}`) : failed
-  if (!items.length) throw new Error('Nothing new from ' + new URL(page).host)
+  if (!items.length) throw Object.assign(new Error('Nothing new from ' + new URL(page).host), { had }) // a shared one may be there already
   return items
 }
 
@@ -596,7 +603,7 @@ const exportItems = async items => {
 }
 // Several at once, one result at the end. items may grow as it goes (lookSoon).
 const lookupAll = async items => {
-  let stopped
+  let stopped, all = items
   const t = task(`Looking up 0/${items.length}`, () => stopped = true)
   let matched = 0, unsure = 0, tagged = 0
   for (const [k, item] of items.entries()) {
@@ -607,7 +614,9 @@ const lookupAll = async items => {
       else if (j.candidates) unsure++
       else if (j.tagger) tagged++
     } catch (e) { note(e.message, true) }
+    turns.get(item)?.()
   }
+  for (const i of all) turns.get(i)?.() // stopped: the rest passed over
   t.end(`${stopped ? 'Stopped: ' : ''}${matched} matched, ${unsure} to pick, ${tagged ? `${tagged} tagged, ` : ''}${items.length - matched - unsure - tagged} none`)
 }
 // Quality, series, characters or artists written by hand (right-click > Edit), for the tagger's misses and mistakes: one field of several
@@ -623,8 +632,15 @@ const setField = (items, field, text) => {
 }
 // Pulled pictures, looked up one at a time as they land (IQDB uploads take seconds each): one joins the lookups under way, its
 // count growing, or starts them. Stopped by their ✕, the rest of the pull isn't looked up either: it joins the stopped ones.
-let looking, lookups
-const lookSoon = item => { if (looking) return looking.push(item); looking = [item]; lookups = lookupAll(looking).finally(() => looking = looking.stopped ? looking : null) }
+// item.looked: its turn done (or passed over), for a shared picture's own fields to go on after (importShared); not a field: items go
+// over IPC.
+let looking
+const turns = new WeakMap()
+const lookSoon = item => {
+  Object.defineProperty(item, 'looked', { value: new Promise(r => turns.set(item, r)) })
+  if (looking) { looking.push(item); if (looking.stopped) turns.get(item)(); return }
+  looking = [item]; lookupAll(looking).finally(() => looking = looking.stopped ? looking : null)
+}
 // The user picked one of the close matches.
 const pick = (item, i) => { const j = sidecar(item); adopt(item, j, j.candidates[i].post) }
 // A site's search for a tag, in the browser: the search box's site scope and the tag menu.

@@ -164,6 +164,14 @@ step('a path pasted (Copy as path) is imported as the file dropped would be', as
   await js(dt)
   await until(`items.length === 6`, 'imported')
 })
+step('a share line for a picture there already: what its sharer wrote goes on it, nothing pulled', async () => {
+  const code = Buffer.from(JSON.stringify({ page: 'https://example.com/post', name: 'booru2.webp', edit: { character: 'shared_one' }, tags: 'shared, tags' })).toString('base64url')
+  const line = `https://example.com/post epiphany:${code.slice(0, 9)}​${code.slice(9)}` // a chat app's invisible character in it
+  await js(`const d = new DataTransfer(); d.setData('text/plain', ${JSON.stringify(line)}); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true }))`)
+  await until(`items.find(i => i.file.endsWith('booru2.webp')).character === 'shared_one'`, 'its field on the page')
+  assert.equal(fs.readFileSync(path.join(own, 'booru2.webp.txt'), 'utf8'), 'shared, tags')
+  assert.equal(await js(`return items.length`), 6) // nothing pulled
+})
 step('local server: only the extension, only web URLs', async () => {
   const post = (body, headers = {}) => fetch(`http://127.0.0.1:${server}/`, { method: 'POST', body: JSON.stringify(body), headers })
   assert.equal((await post({ page: 'https://example.com' })).status, 403)

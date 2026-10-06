@@ -7,7 +7,8 @@ const PREFIX = 'epiphany:', FIELDS = ['quality', 'copyright', 'character', 'arti
 // name: to find it among a page's several).
 const make = (at, edit, tags) => `${at.page} ${PREFIX}${Buffer.from(JSON.stringify({ ...at, edit, tags })).toString('base64url')}` // tags: only when written by hand
 
-const read = text => (text.match(/epiphany:[\w-]+/g) ?? []).flatMap(code => {
+// A chat app (QQ) can slip invisible characters into a long word: they go first.
+const read = text => (text.replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '').match(/epiphany:[\w-]+/g) ?? []).flatMap(code => {
   let s
   try { s = JSON.parse(Buffer.from(code.slice(PREFIX.length), 'base64url')) } catch { return [] }
   if (typeof s?.page !== 'string') return []
@@ -29,5 +30,6 @@ if (require.main === module) {
   assert.deepEqual(read(odd)[0].edit, { quality: 'masterpiece' })
   assert.equal(read(odd)[0].tags, undefined)
   assert.deepEqual(read('epiphany:!!! epiphany:bm90IGpzb24'), [])
+  assert.equal(read(line.replace(/(epiphany:\w{5})/, '$1\u200b'))[0].name, 'a_1.png')
   console.log('ok')
 }
