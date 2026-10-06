@@ -373,6 +373,7 @@ const pull = q => {
 }
 async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: which of the page's pictures (a shared one)
   web(page)
+  if (!gallery.has()) throw new Error('Install gallery-dl in Settings > Instruments') // a friend's first pull
   r ??= range(page)
   // Signed out, E-Hentai hands gallery-dl resamples without a word; with too few GP, gp=stop makes it say so.
   if (EH.test(new URL(page).host) && !readJson(GDL, {}).extractor?.exhentai?.cookies?.ipb_pass_hash) throw new Error('ehentai cookies needed in Sites')
