@@ -116,11 +116,13 @@ const info = (item, prof = profile()) => {
   // booru: booru-vocabulary tags (pulled from one, or matched); unsure: close matches await a pick; tagger: no booru has it, the
   // tagger guessed; none: no tags.
   const tagged = j.booru ? 'booru' : j.candidates ? 'unsure' : BOORU.has(j.category) ? 'booru' : j.tagger ? 'tagger' : 'none'
-  // Each candidate with the tags only it has, so look-alike variants can be told apart.
-  const sets = j.candidates?.map(c => new Set(words(c.post.tag_string_general)))
+  // The close calls, and last the tagger's guess (shown on the picture's own square), each with the tags only it has, so look-alike
+  // variants can be told apart.
+  const cands = j.candidates && [...j.candidates, ...j.tagger ? [{ tagger: true, thumb: thumbPath(item), post: tagger.post(j.tagger) }] : []]
+  const sets = cands?.map(c => new Set(words(c.post.tag_string_general)))
   // A candidate's thumb, which the sidecar names (an older one keeps its path), in the picture's own thumbs.
   const cand = c => c.thumb && path.join(inner(path.dirname(item.file)), 'thumbs', path.win32.basename(c.thumb))
-  const candidates = j.candidates?.map((c, i) => ({ score: c.score, url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && o.has(t))) }))
+  const candidates = cands?.map((c, i) => ({ score: c.score, tagger: c.tagger, url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && o.has(t))) }))
   // The post the caption's tags came from: the matched one for lookups, the pulled one for booru pulls (a tag search's page URL isn't it).
   const p = j.booru ?? (BOORU.has(j.category) ? j : null), from = p && { site: p.category, url: postUrl(p) }
   const m = facts(j)
@@ -536,8 +538,10 @@ const resolve = async (item, j, say) => {
   // No booru post: whose the account it came from is, if danbooru knows (facts puts it over the tagger's guess).
   const at = ACCOUNT[j.category]?.(j), who = at && await artistOf(at)
   if (who) j.account = { artist: who }
-  if (!j.candidates && !j.booru && !j.tagger && settings().autotag && tagger.has()) { say?.(tagger.onCpu() ? 'tagging on CPU' : 'tagging with the tagger'); await tagIt(item, j).catch(e => note(`Tagger: ${e.message}`, true)) } // no booru has it
-  else if (j.candidates || who) { writeJson(json(item.file), j); enrich(item).then(e => send('saved', { ...e, replace: true })) }
+  // No booru has it for sure: the tagger's guess, one of the picks beside close calls. It writes the sidecar; failed, it is written here.
+  let tagged
+  if (!j.booru && !j.tagger && settings().autotag && tagger.has()) { say?.(tagger.onCpu() ? 'tagging on CPU' : 'tagging with the tagger'); tagged = await tagIt(item, j).then(() => true, e => note(`Tagger: ${e.message}`, true)) }
+  if (!tagged && (j.candidates || who)) { writeJson(json(item.file), j); enrich(item).then(e => send('saved', { ...e, replace: true })) }
   return hit
 }
 // The account a picture was posted from, as a page of it danbooru's artist entries list (gallery-dl's fields per site).
@@ -559,8 +563,6 @@ const relookup = async item => {
 const tagger = Tagger(path.join(HOME, 'models'))
 const tagIt = async (item, j = sidecar(item)) => {
   j.tagger = await tagger.guess(item.file)
-  delete j.booru // a match the tagger replaces: likely a look-alike variant; Look up finds it again
-  delete j.candidates
   writeJson(json(item.file), j)
   recaption(item, j)
   enrich(item).then(e => send('saved', { ...e, replace: true }))
@@ -577,7 +579,7 @@ const tag = async items => {
     try {
       const j = sidecar(item)
       if (BOORU.has(j.category)) kept++
-      else { await tagIt(item, j); done++ }
+      else { delete j.booru; delete j.candidates; await tagIt(item, j); done++ } // a match it replaces: likely a look-alike variant; Look up finds it again
     } catch (e) { note(`Tagger: ${e.message}`, true) }
   }
   t.end((stopped ? 'Stopped: ' : '') + (items.length > 1 ? `${done} tagged${kept ? `, ${kept} from boorus kept` : ''}` : done ? 'Tagged' : kept ? 'From a booru, kept' : ''))
@@ -667,8 +669,15 @@ const lookSoon = item => {
   if (looking) { looking.push(item); if (looking.stopped) turns.get(item)(); return }
   looking = [item]; lookupAll(looking).finally(() => looking = looking.stopped ? looking : null)
 }
-// The user picked one of the close matches.
-const pick = (item, i) => { const j = sidecar(item); adopt(item, j, j.candidates[i].post) }
+// The user picked one of the close matches, or the tagger's guess after them.
+const pick = (item, i) => {
+  const j = sidecar(item), c = j.candidates[i]
+  if (c) return adopt(item, j, c.post)
+  delete j.booru; delete j.candidates
+  writeJson(json(item.file), j)
+  recaption(item, j)
+  enrich(item).then(e => send('saved', { ...e, replace: true }))
+}
 // A site's search for a tag, in the browser: the search box's site scope and the tag menu.
 const search = (site, tag) => shell.openExternal(SEARCH[site](tag))
 

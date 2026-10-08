@@ -43,12 +43,12 @@ const preview = async (item, root) => {
     const el = known.has(n) ? Object.assign(document.createElement('span'), { textContent: t, onclick: () => searchLocal(n), oncontextmenu: () => api.tagMenu(n) }) : t
     return i ? [', ', el] : [el]
   }))
-  // Close IQDB matches: click one to see its caption, Use to keep it, View post to see it on its booru.
+  // Close IQDB matches, then the tagger's guess: click one to see its caption, Use to keep it, View post to see it on its booru.
   const picks = dlg.querySelector('.picks'), use = dlg.querySelector('.use'), post = dlg.querySelector('.post')
   use.hidden = post.hidden = true
   picks.replaceChildren(...(item.candidates ?? []).map((c, i) => {
     const b = document.createElement('button')
-    b.innerHTML = `<img${c.url ? ` src="${esc(c.url)}"` : ''}><span>${c.score}%  +${c.plus.length}</span>`
+    b.innerHTML = `<img${c.url ? ` src="${esc(c.url)}"` : ''}><span>${c.tagger ? 'tagger' : `${c.score}%`}  +${c.plus.length}</span>`
     b.title = c.plus.join(', ') || 'no tags of its own'
     b.onclick = () => {
       picks.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b))
