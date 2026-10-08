@@ -291,7 +291,7 @@ const lookup = async (j, file, say = () => {}) => { // say: the step it is on, f
     const near = found.filter(x => x.score >= 70).sort((a, b) => b.score - a.score || before(a.post.category, b.post.category)).slice(0, 4)
     // Settings decide how sure a similarity match must be to skip the human; exact id/md5 hits above never ask.
     if (near.length && near[0].score >= settings().accept && (near.length === 1 || near[0].score - near[1].score >= 15)) hit = near[0].post
-    else if (near.length) {
+    else if (near.length && !BOORU.has(j.category)) { // a booru's picture keeps its own tags over close calls
       j.candidates = near
       // Their preview thumbnails, fetched here (Chromium's stack, proven against the CDN) and kept beside our own thumbs; one that
       // doesn't save shows from its site instead (info).
@@ -400,7 +400,7 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
     if (gone) return
     // The site's own tags caption it right away; a booru match (lookSoon) replaces that.
     if (BOORU.has(j.category) || s.sites.includes(j.category)) fs.writeFileSync(txt(file), tagLine(meta(j).tags))
-    if (s.lookup && !BOORU.has(j.category)) lookSoon(item)
+    if (s.lookup && looks(j)) lookSoon(item)
   }
   let n = 0, posts = 0, total, rest = '', broke // broke: a file that couldn't be recorded (a locked meta.jsonl): the pull fails, not the app
   g.child.stdout.on('data', c => {
@@ -523,13 +523,16 @@ const adopt = async (item, j, hit) => {
   recaption(item, j)
   enrich(item).then(e => send('saved', { ...e, replace: true }))
 }
-// A non-booru picture: its booru post by exact ids/md5, then by similarity; close calls become candidates.
+// Looked up: a non-booru picture, and konachan's (danbooru's words, many old, no artist told apart): a sure match over its own.
+const looks = j => !BOORU.has(j.category) || j.category === 'konachan'
+// Its booru post by exact ids/md5, then by similarity; close calls become candidates, a booru's keeps its own instead.
 const resolve = async (item, j, say) => {
   delete j.candidates
   // Pulled from a booru: its own tags are the caption, nothing to look up (this re-renders it under the current profile).
-  if (BOORU.has(j.category)) { recaption(item, j); enrich(item).then(e => send('saved', { ...e, replace: true })); return j }
+  if (!looks(j)) { recaption(item, j); enrich(item).then(e => send('saved', { ...e, replace: true })); return j }
   const hit = await lookup(j, item.file, say)
   if (hit) { await adopt(item, j, hit); return hit }
+  if (BOORU.has(j.category)) return hit
   // No booru post: whose the account it came from is, if danbooru knows (facts puts it over the tagger's guess).
   const at = ACCOUNT[j.category]?.(j), who = at && await artistOf(at)
   if (who) j.account = { artist: who }
