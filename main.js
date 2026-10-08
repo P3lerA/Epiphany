@@ -263,9 +263,10 @@ const lookup = async (j, file, say = () => {}) => { // say: the step it is on, f
   // one: the tags must name exactly one post (a multi-page pixiv work is several posts; the wrong page would get the wrong tags)
   const dan = (tags, one) => get(`https://danbooru.donmai.us/posts.json?limit=2&tags=${encodeURIComponent(tags)}`, r => r?.[0] && !(one && r[1]) ? { ...r[0], category: 'danbooru' } : null)
   const md5 = crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex')
-  // The source id: from gallery-dl's metadata, or from the page a right-click save came from.
-  const pix = j.category === 'pixiv' ? j.id : j.page?.match(/pixiv\.net\/(?:en\/)?artworks\/(\d+)/)?.[1]
-  const tw = j.category === 'twitter' ? j.tweet_id : j.page?.match(/(?:twitter|x)\.com\/\w+\/status\/(\d+)/)?.[1]
+  // The source id: from gallery-dl's metadata, the page a right-click save came from, or the source a post names (yande.re's).
+  const at = [j.page, j.source].join(' ')
+  const pix = j.category === 'pixiv' ? j.id : at.match(/(?:pixiv\.net\/(?:en\/)?artworks\/|illust_id=|pximg\.net\/\S*\/)(\d+)/)?.[1]
+  const tw = j.category === 'twitter' ? j.tweet_id : at.match(/(?:twitter|x)\.com\/\w+\/status\/(\d+)/)?.[1]
   const key = pix ? `pixiv_id:${pix}` : tw ? `source:*status/${tw}*` : null
   const gel = () => get(`https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&limit=1&tags=md5:${md5}${gelCreds()}`, r => r?.post?.[0] ? { ...r.post[0], category: 'gelbooru' } : null)
   // Exact bytes first, then the source id, then similarity. The search engine's booru (Settings > General) first, as close ones go.
