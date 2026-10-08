@@ -12,6 +12,8 @@ const nextPending = () => {
   const imgs = shown(cur.root), i = imgs.findIndex(x => x.dataset.file === cur.file)
   return [...imgs.slice(i + 1), ...imgs.slice(0, i)].find(x => pending(x.dataset.tagged))
 }
+// More's size: the picture's own, once loaded (the same one again loads nothing, its size stays).
+dlg.querySelector('figure > img').onload = e => dlg.querySelector('.res').textContent = `${e.target.naturalWidth} × ${e.target.naturalHeight}`
 dlg.querySelector('.prev').onclick = () => step(-1)
 dlg.querySelector('.next').onclick = () => step(1)
 dlg.tabIndex = -1

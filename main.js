@@ -9,7 +9,7 @@ const { PROFILES, caption, exported, tagLine, quality } = require('./profiles')
 const Tagger = require('./tagger')
 const share = require('./share')
 const { BOORU, EH, gdlName, postUrl, SEARCH, own, range } = require('./sites')
-const { thumbnail } = require('./thumbnail')
+const { thumbnail, measure } = require('./thumbnail')
 const quotes = require('./quotes')
 
 const PORT = Number(process.env.EPIPHANY_PORT) || 7676 // 7777 collides with AIRI, 67xx is a Windows reserved range; env override keeps test runs off the real app
@@ -150,7 +150,7 @@ const thumb = async (item, load) => { // load: list()'s, the grid drawn anew fro
 // A picture's sidecar; a right-click save has none until a lookup writes one, and one cut off mid-write reads as none (the
 // library still loads; the next lookup writes it afresh).
 const sidecar = (item, none = { category: new URL(item.page).host, page: item.page }) => { try { return readJson(json(item.file), none) } catch { return none } }
-const enrich = async (item, prof, load) => { const e = withUrl({ ...item, ...info(item, prof) }); e.thumb = await thumb(e, load); return e }
+const enrich = async (item, prof, load) => { const e = withUrl({ ...item, ...info(item, prof), size: measure(item.file) }); e.thumb = await thumb(e, load); return e }
 
 const record = (item, p = settings().project) => { // p: a pull's own project, though another be opened before its files land
   fs.appendFileSync(jsonl(p), JSON.stringify({ ...item, file: path.basename(item.file) }) + '\n')

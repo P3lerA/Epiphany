@@ -16,6 +16,9 @@ const showStats = () => {
 const RATED = { g: 'General', s: 'Sensitive', q: 'Questionable', e: 'Explicit' }
 const FROM = { booru: 'Booru', tagger: 'Tagger', unsure: 'Close matches', none: 'None' }
 const LENGTHS = ['None', '1–9', '10–19', '20–29', '30–39', '40–49', '50+']
+// By pixels, whatever the shape: under a training square (1024²), then under 1080p's, 2K's (1440p) and 4K's. One the header doesn't
+// tell (AVIF, BMP) isn't counted.
+const SIZES = [[1024 * 1024, '< 1024²'], [1920 * 1080, '< 1080p'], [2560 * 1440, '< 2K'], [3840 * 2160, '< 4K'], [Infinity, '4K+']]
 const tiers = () => { const p = { ...profs[s.profile], ...s.overrides }; return [...(p.qualities || '').split(',').map(t => t.trim()).filter(Boolean)].reverse().concat('None') }
 const flip = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]))
 // In two groups (page.css): where the pictures come from, to cut by; and what is in them.
@@ -31,6 +34,7 @@ const STATS = {
     ['Quality', i => i.quality || 'None', tiers],
     ['Tags per picture', i => { const n = names(i.tags).length; return LENGTHS[Math.min(6, n && 1 + Math.floor(n / 10))] }, () => LENGTHS, false, null, null,
       l => `average ${(l.reduce((a, i) => a + names(i.tags).length, 0) / (l.length || 1)).toFixed(1)}`],
+    ['Size', i => i.size ? SIZES.find(([px]) => i.size.width * i.size.height < px)[1] : [], () => SIZES.map(s => s[1])],
     ['Series', i => names(i.copyright), null, true, 'q', k => k],
     ['Characters', i => names(i.character), null, true, 'q', k => k],
     ['Artists', i => names(i.artist), null, true, 'q', k => k],

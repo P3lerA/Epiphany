@@ -6,6 +6,7 @@
 interface Item {
   file: string; src: string; page: string; time: string; project: string
   url: string; thumb: string // file: URLs; thumb falls back to url
+  size: { width: number; height: number } | null // from the file's header; null: one it can't read (AVIF, BMP)
   site: string; ai: boolean
   rating: 'g' | 's' | 'q' | 'e' | '' // '' = no booru match yet
   artist?: string; character?: string; copyright?: string; tags?: string // comma-joined, underscores kept (artist: 'a, @b')
