@@ -41,7 +41,7 @@ const devtools = 9300 + Math.floor(Math.random() * 300), server = devtools + 1
 const exe = packed ? path.join(root, 'dist', ...process.platform === 'darwin' ? ['mac-arm64', 'Epiphany.app', 'Contents', 'MacOS', 'Epiphany'] : ['win-unpacked', 'Epiphany.exe'])
   : createRequire(import.meta.url)('electron')
 const app = spawn(exe, [...packed ? [] : [root], `--remote-debugging-port=${devtools}`, `--user-data-dir=${path.join(home, 'ud')}`],
-  { env: { ...process.env, EPIPHANY_HOME: home, EPIPHANY_PORT: String(server) }, stdio: ['ignore', 'ignore', 'pipe'] })
+  { env: { ...process.env, EPIPHANY_HOME: home, EPIPHANY_PORT: String(server), EPIPHANY_VIEWER_HOST: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] })
 let log = ''
 app.stderr.on('data', d => log += d)
 
@@ -154,7 +154,7 @@ step("Settings' button opens it, and closes it back to the page under it", async
 })
 step('settings pages draw, Instruments lists the tools', async () => {
   for (const h of ['general', 'profile', 'sites']) { await js(`location.hash = '#${h}'`); await until(`$('#${h} ul:not(.move)').children.length > 1`, h) }
-  await js(`location.hash = '#instruments'`); await until(`$('#instruments ul').children.length === 5`, 'instruments', 20000)
+  await js(`location.hash = '#instruments'`); await until(`$('#instruments ul').children.length === 6`, 'instruments', 20000)
   await js(`location.hash = '#lobby'`)
 })
 step('an instrument: statistics installed, its page drawn from the library, removed', async () => {
@@ -192,6 +192,23 @@ step('local server: only the extension, only web URLs', async () => {
   const r = await post({ page: 'file:///C:/Windows' }, { Origin: 'chrome-extension://smoke' })
   assert.deepEqual(JSON.parse(await r.text()), { why: 'Not a web URL: file:///C:/Windows' })
   assert.deepEqual(await fetch(`http://127.0.0.1:${server}/`).then(r => r.json()), { project: 'default' }) // the panel's line: its GET has no Origin
+})
+step('the viewer: the library to a browser with the link, General only, nothing else; removed, gone', async () => {
+  await js(`location.hash = '#instruments'`); await until(`$('#instruments [data-act=viewer]')`, 'its row')
+  await js(`$('#instruments [data-act=viewer]').click()`); await until(`$('#viewer code') && $('#instruments [data-act=viewer]')?.textContent === 'Remove'`, 'its link')
+  const link = await js(`return $('#viewer code').textContent`), get = (p, o) => fetch(new URL(p, link), { redirect: 'manual', ...o })
+  assert.equal((await get('/')).status, 404) // no cookie
+  const cookie = (await get(link)).headers.get('set-cookie').split(';')[0], as = (p, o) => get(p, { ...o, headers: { cookie } })
+  const list = await as('/api/list').then(r => r.text()), [one] = JSON.parse(list)
+  assert.deepEqual(JSON.parse(list).map(i => i.rating), ['g', 'g']) // booru1, booru2; the rest unrated
+  assert.ok(!/file:|[A-Z]:\\\\/i.test(list), 'a path in the list')
+  assert.equal((await as(one.thumb)).headers.get('content-type'), 'image/jpeg')
+  assert.equal((await as(one.url)).headers.get('content-type'), 'image/webp')
+  for (const p of ['/settings.json', '/main.js', '/pic/..%2Fsettings.json', '/pic/AAAAAAAAAAAA']) assert.equal((await as(p)).status, 404, p)
+  assert.equal((await as('/', { method: 'POST' })).status, 405)
+  await js(`$('#instruments [data-act=viewer]').click()`)
+  for (const t = Date.now(); await get('/').then(() => true, () => false); await sleep(100)) assert.ok(Date.now() - t < 5000, 'still serving')
+  await js(`location.hash = '#lobby'`)
 })
 if (models) step('tagger tags a WebP', async () => {
   await js(`await api.tag([items.find(i => i.file.endsWith('saved.webp'))])`)

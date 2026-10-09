@@ -753,6 +753,9 @@ const INSTR = path.join(__dirname, 'instruments')
 const instrumentList = () => fs.readdirSync(INSTR, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => ({
   ...readJson(path.join(INSTR, d.name, 'instrument.json'), {}), name: d.name,
   files: ['page.css', 'page.js'].filter(f => fs.existsSync(path.join(INSTR, d.name, f))).map(f => `instruments/${d.name}/${f}`) }))
+// Its main.js, if any: called once with what it may use of the app, it hands back what its page.js calls (api.instrument).
+const mains = Object.fromEntries(fs.readdirSync(INSTR).filter(n => fs.existsSync(path.join(INSTR, n, 'main.js')))
+  .map(n => [n, require(path.join(INSTR, n, 'main.js'))({ list, projects, getCaption, settings, PROFILES, PORT })]))
 
 const exportExtension = async () => {
   const { filePaths: [d] } = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
@@ -770,7 +773,7 @@ const installGdl = async () => {
 
 const HANDLERS = { list, projects, newProject, getSettings: settings, setSettings: v => { writeJson(SETTINGS, v); if (!v.aliases !== !aliasing()) useAliases(v.aliases) }, profiles: () => PROFILES, getCaption, setCaption, addTags, setField, open, editTemplate, templateInfo, resetTemplate,
   capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, carry, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred, oauth, stopTask, paste, importFiles, share: shareItem,
-  checkUpdate, update, instruments, instrumentList, exportExtension, installGdl, export: exportItems,
+  checkUpdate, update, instruments, instrumentList, instrument: (name, fn, ...a) => mains[name][fn](...a), exportExtension, installGdl, export: exportItems,
   safe: () => app.commandLine.hasSwitch('safe'), // launched with -safe (or --safe)
   tagWiki, tagsFor, tag, installTagger, removeTagger: tagger.remove, devtools: () => win.webContents.toggleDevTools(), restart: () => { app.relaunch(); app.quitting = true; app.quit() } } // debug mode; quit, not exit, so the window's bounds are saved
 for (const [k, f] of Object.entries(HANDLERS)) ipcMain.handle(k, (_, ...a) => f(...a))

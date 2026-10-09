@@ -1,0 +1,19 @@
+/* The app's page in a browser (viewer.js): nothing that edits, pulls, looks up or opens Settings; and room for a phone. */
+#selection, .acts, .share, .fab a, .fab .reload, .search select, #plist :is(input, button), #settings { display: none !important }
+body { height: 100dvh } /* a phone's browser bar comes and goes: the toolbar stays above it */
+@media (hover: none) { .nav { opacity: 1 } } /* no hover to bring the preview's arrows */
+@media (width < 40rem) {
+  header { padding: 0 1rem }
+  nav { margin-left: .5rem }
+  nav a { padding: .5rem .75rem }
+  section { padding: 0 .5rem .5rem }
+  .grid, .piles { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)) }
+  .grid { gap: .25rem }
+  .fab { left: 1rem; right: 1rem; bottom: 1rem }
+  .fab .search { flex: 1; min-width: 0 }
+  .search input { flex: 1; width: 0 }
+  #projects { grid-template-columns: minmax(0, 1fr); gap: 1rem }
+  #plist { position: static; flex-flow: row wrap }
+  /* The preview the whole page under the bar, the caption under the picture. */
+  dialog { width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: .5rem; border-radius: 0; gap: .5rem; grid-template: minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr) }
+}
