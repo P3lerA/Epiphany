@@ -131,6 +131,12 @@ step('a field written by hand for several: the page and the heads follow, the ta
   assert.match(c.head, /kagamine rin, hatsune miku/)
   assert.equal(c.tags, 'solo, smiling') // an old name read as the current one; the .txt as written (above)
 })
+step('tags added to several: after what each .txt has, and the page (search, piles) sees them', async () => {
+  await js(`await api.addTags(items.filter(i => i.file.includes('booru')), 'blue_sky, solo')`)
+  assert.equal(fs.readFileSync(path.join(own, 'booru1.webp.txt'), 'utf8'), 'solo, smile, blue sky')
+  assert.equal(fs.readFileSync(path.join(own, 'booru2.webp.txt'), 'utf8'), '1girl, solo, blue sky')
+  await until(`items.filter(i => i.tags?.split(', ').includes('blue_sky')).length === 2`, 'the added tag on the page')
+})
 step('quality from the booru score, and off', async () => {
   const q = `items.find(i => i.file.endsWith('booru1.webp')).quality`
   await until(`${q} === 'best quality'`, 'from its score')

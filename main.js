@@ -126,8 +126,11 @@ const info = (item, prof = profile()) => {
   // The post the caption's tags came from: the matched one for lookups, the pulled one for booru pulls (a tag search's page URL isn't it).
   const p = j.booru ?? (BOORU.has(j.category) ? j : null), from = p && { site: p.category, url: postUrl(p) }
   const m = facts(j)
-  return { site: j.category === 'exhentai' ? 'ehentai' : j.category, ai: tags.some(t => /^ai[-_]generated$/.test(t)), rating: rating(b), artist: m.artist, character: m.character, copyright: m.copyright, tags: m.tags, quality: quality(prof, m), tagged, candidates, from }
+  return { site: j.category === 'exhentai' ? 'ehentai' : j.category, ai: tags.some(t => /^ai[-_]generated$/.test(t)), rating: rating(b), artist: m.artist, character: m.character, copyright: m.copyright, tags: txtTags(item.file) ?? m.tags, quality: quality(prof, m), tagged, candidates, from }
 }
+// The general tags are the .txt's once it is there (what was written there by hand too), so search, piles and Statistics see what
+// the caption says; the sidecar's until then.
+const txtTags = file => fs.existsSync(txt(file)) ? tagsOf(file).split(',').map(t => t.trim().replace(/ /g, '_')).filter(Boolean).join(', ') : null
 
 // Grid thumbnails live in the project's .epiphany, never among its pictures: the square the grid shows (the middle), 400 px, cached
 // as JPEG. A long picture's short side is 400 too (it came back thin, blurred in the square; on macOS squashed), no other is any bigger.
@@ -465,7 +468,16 @@ const tagsOf = file => {
 // The head from the sidecar under the current profile, then the .txt.
 const getCaption = item => ({ head: caption(profile(), facts(sidecar(item))), tags: tagsOf(item.file) })
 // The sidecar is the record; a caption written by hand lives in the .txt only, until the next rebuild from the sidecar.
-const setCaption = (item, text) => fs.writeFileSync(txt(item.file), text)
+const setCaption = (item, text) => { fs.writeFileSync(txt(item.file), text); enrich(item).then(e => send('saved', { ...e, replace: true })) }
+// Right-click > Edit > Add tags: general tags onto several pictures' .txt, after what each has (one there already stays where it is).
+// Written by hand as any there: the next rebuild from the sidecar (Look up, the tagger) drops them.
+const addTags = (items, text) => {
+  const add = text.split(',').map(t => t.trim().replace(/_/g, ' ')).filter(Boolean)
+  for (const item of items) {
+    const was = fs.existsSync(txt(item.file)) ? fs.readFileSync(txt(item.file), 'utf8').split(',').map(t => t.trim()).filter(Boolean) : []
+    setCaption(item, [...new Set([...was, ...add])].join(', '))
+  }
+}
 const open = url => shell.openExternal(url)
 const capybara = () => { const l = readJson(path.join(__dirname, 'capybara_s_playlist.json'), []); if (l.length) open(l[Math.random() * l.length | 0]) }
 
@@ -703,7 +715,8 @@ const menu = items => void Menu.buildFromTemplate([
   { label: 'Look up tags', click: () => items.length > 1 ? lookupAll(items) : relookup(items[0]) },
   { label: 'Run the tagger', click: () => tag(items) },
   { label: 'Edit', submenu: [['quality', 'Quality'], ['copyright', 'Series'], ['character', 'Characters'], ['artist', 'Artists']].map(([field, label]) => ({ label: label + '…',
-    click: () => send('edit', { items, field, label, ...field === 'quality' && { options: profile().qualities.split(',').map(t => t.trim()).filter(Boolean) } }) })) }, // quality: the profile's words to pick from
+    click: () => send('edit', { items, field, label, ...field === 'quality' && { options: profile().qualities.split(',').map(t => t.trim()).filter(Boolean) } }) })) // quality: the profile's words to pick from
+    .concat({ label: 'Add tags…', click: () => send('edit', { items, field: 'tags', label: 'Tags to add', add: true }) }) },
   // ponytail: every project in a submenu; a long list of them wants a search box
   ...[['Move to', true], ['Copy to', false]].map(([label, move]) => ({ label, submenu: projects().filter(p => !items.every(i => i.project === p))
     .map(p => ({ label: p, click: () => { try { carry(items, p, move) } catch (e) { note(e.message, true) } } })) })).filter(m => m.submenu.length),
@@ -755,7 +768,7 @@ const installGdl = async () => {
   try { const v = await gallery.install(); t.end(v === was ? 'gallery-dl up to date' : `gallery-dl ${v} installed`); return v } catch (e) { t.end(); note(e.message, true) }
 }
 
-const HANDLERS = { list, projects, newProject, getSettings: settings, setSettings: v => { writeJson(SETTINGS, v); if (!v.aliases !== !aliasing()) useAliases(v.aliases) }, profiles: () => PROFILES, getCaption, setCaption, setField, open, editTemplate, templateInfo, resetTemplate,
+const HANDLERS = { list, projects, newProject, getSettings: settings, setSettings: v => { writeJson(SETTINGS, v); if (!v.aliases !== !aliasing()) useAliases(v.aliases) }, profiles: () => PROFILES, getCaption, setCaption, addTags, setField, open, editTemplate, templateInfo, resetTemplate,
   capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, carry, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred, oauth, stopTask, paste, importFiles, share: shareItem,
   checkUpdate, update, instruments, instrumentList, exportExtension, installGdl, export: exportItems,
   safe: () => app.commandLine.hasSwitch('safe'), // launched with -safe (or --safe)

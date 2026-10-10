@@ -118,7 +118,7 @@ selUI.querySelector('.clear').onclick = () => { sel.clear(); drawSel() }
 selUI.querySelector('.lookup').onclick = () => api.lookupAll(items.filter(i => sel.has(i.file))) // booru-pulled ones just re-render their caption
 selUI.querySelector('.tag').onclick = () => api.tag(items.filter(i => sel.has(i.file)))
 // Right-click > Edit > a field: one line where the menu was, what they all share filled in, the library's names to pick from.
-// Enter writes it to every one of them; Esc or a click away leaves them be.
+// Enter writes it to every one of them; Esc or a click away leaves them be. Add tags: empty, added to what each has.
 const editUI = $('#edit'), editIn = editUI.querySelector('input'), hints = editUI.querySelector('ul')
 let menuAt = [0, 0], editing, choices = [], hi = -1
 addEventListener('contextmenu', e => menuAt = [e.clientX, e.clientY])
@@ -126,7 +126,7 @@ const names = v => (v || '').split(', ').map(t => t.replace(/^@/, '').replace(/_
 api.onEdit(e => {
   editing = e
   const now = new Set(e.items.map(i => names(i[e.field]).join(', ')))
-  editIn.value = now.size === 1 ? [...now][0] : ''
+  editIn.value = now.size === 1 && !e.add ? [...now][0] : ''
   editIn.placeholder = e.options ? e.label : `${e.label}, comma-separated`
   choices = e.options ?? [...new Set(items.flatMap(i => names(i[e.field])))].sort()
   editUI.style.left = Math.min(menuAt[0], innerWidth - 340) + 'px'
@@ -153,7 +153,7 @@ editIn.onkeydown = e => {
     ;[...li].forEach((x, i) => x.classList.toggle('on', i === hi))
   } else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); take(li[hi].textContent) } // Enter on a name picks it; otherwise it writes
 }
-editUI.onsubmit = e => { e.preventDefault(); api.setField(editing.items, editing.field, editIn.value); editUI.hidePopover() }
+editUI.onsubmit = e => { e.preventDefault(); editing.add ? api.addTags(editing.items, editIn.value) : api.setField(editing.items, editing.field, editIn.value); editUI.hidePopover() }
 // Pending: no tags yet (none), or close matches waiting for a pick (unsure). A pill that toggles the pending filter.
 const pending = t => t === 'none' || t === 'unsure'
 const pendingUI = $('#pending')
