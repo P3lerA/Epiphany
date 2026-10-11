@@ -12,9 +12,9 @@ const drawViewer = async () => {
   $('#settings aside a[href="#viewer"]').hidden = !on
   if (!on) { if (location.hash === '#viewer') location.hash = '#instruments'; return api.instrument('viewer', 'stop') }
   if (!s.viewer?.token) newLink()
-  const { port, taken, links } = await api.instrument('viewer', 'start')
+  const { port, taken, links } = await api.instrument('viewer', 'start'), locked = !!s.safe || safeCli // Safe mode: General only here too (main.js)
   ul.innerHTML = (taken ? `<li><span>Port ${port} is taken</span></li>` : links.map(([name, ip]) => `<li><span>${esc(name)}</span><code>http://${ip}:${port}/?k=${s.viewer.token}</code></li>`).join('') || '<li><span>No network</span></li>')
-    + `<li><span>General only</span><input type="checkbox"${s.viewer.all ? '' : ' checked'}></li><li><span>New link<small>Browsers let in before are turned away</small></span><button>New link</button></li>`
+    + `<li><span>General only</span><input type="checkbox"${s.viewer.all && !locked ? '' : ' checked'}${locked ? ' disabled' : ''}></li><li><span>New link<small>Old links stop working</small></span><button>New link</button></li>`
 }
 ul.onchange = e => { s.viewer.all = !e.target.checked; save() }
 ul.onclick = e => { if (e.target.tagName === 'BUTTON') { newLink(); drawViewer() } }

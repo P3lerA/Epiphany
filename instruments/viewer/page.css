@@ -1,4 +1,2 @@
-/* Viewer (page.js): a link a row, selected whole by a click, to copy; the button as Instruments' are. */
+/* Viewer (page.js): a link a row, selected whole by a click, to copy. */
 #viewer code { font: .85rem 'Cascadia Mono', Consolas, monospace; user-select: all }
-#viewer button { padding: .4rem .9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--field); transition: background .15s }
-#viewer button:hover { background: var(--active) }

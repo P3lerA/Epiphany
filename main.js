@@ -5,10 +5,10 @@ const path = require('path')
 const { pathToFileURL, fileURLToPath } = require('url')
 const crypto = require('crypto')
 const { execFile } = require('child_process')
-const { PROFILES, caption, exported, tagLine, quality } = require('./profiles')
+const { PROFILES, caption, exported, tagLine, quality, list: commas } = require('./profiles')
 const Tagger = require('./tagger')
 const share = require('./share')
-const { BOORU, EH, gdlName, postUrl, SEARCH, own, range } = require('./sites')
+const { BOORU, EH, gdlName, postUrl, SEARCH, own, sourceKey, range } = require('./sites')
 const { thumbnail, measure } = require('./thumbnail')
 const quotes = require('./quotes')
 
@@ -38,7 +38,7 @@ Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([
 if (!app.requestSingleInstanceLock()) app.exit() // quit() is async and whenReady would still open a window; a second launch (tray-parked app, double-clicked exe) just raises the first
 app.on('second-instance', () => { win?.show(); win?.focus() })
 
-const readJson = (f, fallback) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : fallback
+const readJson = (f, fallback, reviver) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8'), reviver) : fallback
 const writeJson = (f, o) => fs.writeFileSync(f, JSON.stringify(o, null, 2))
 const settings = () => ({ ...DEFAULTS, ...readJson(SETTINGS, {}) })
 // Debug mode opens a DevTools port at start, so the running app can be driven from outside (Claude's tests) without a relaunch.
@@ -63,7 +63,7 @@ const gallery = require('./gdl')(HOME), { gdl, kill, oauth } = gallery
 const { UA, pullTags, tagWiki, useAliases, renamed, aliasing, artistOf, tagsFor } = require('./danbooru')({ home: HOME, readJson, settings })
 const GDL = gallery.CONFIG // site credentials live here, where gallery-dl reads them
 const PROJ = path.join(HOME, 'project')
-// 0.1.2 only, gone in the next: a library in the layout before (project/<name>/dataset) is moved over by Settings > General's button
+// 0.1.2 and the next, gone in the one after: a library in the layout before (project/<name>/dataset) is moved over by Settings > General's button
 // (migrate.js); until then its projects show empty, and a note at start says where the button is.
 const oldLayout = () => fs.existsSync(PROJ) && fs.readdirSync(PROJ).some(p => fs.existsSync(path.join(PROJ, p, 'dataset')))
 const migrate = () => { require('./migrate')(PROJ); note('Library moved') }
@@ -109,28 +109,28 @@ const facts = j => ({ ...meta(source(j)), ...!j.booru && j.account && { artist: 
 // Rebuilds the .txt, the general tags, from the sidecar; what was written there by hand goes.
 const recaption = (item, j) => fs.writeFileSync(txt(item.file), tagLine(facts(j).tags))
 const info = (item, prof = profile()) => {
-  const j = sidecar(item, null)
-  if (!j) return { site: new URL(item.page).host, ai: false, rating: '', tagged: 'none' }
+  const j = sidecar(item, null), written = txtTags(item.file)
+  if (!j) return { site: new URL(item.page).host, ai: false, rating: '', tagged: 'none', tags: written }
   const b = source(j)
   const tags = [b.tag_string, b.tags, b.tag_string_meta, b.tags_metadata].flatMap(words)
   // booru: booru-vocabulary tags (pulled from one, or matched); unsure: close matches await a pick; tagger: no booru has it, the
   // tagger guessed; none: no tags.
   const tagged = j.booru ? 'booru' : j.candidates ? 'unsure' : BOORU.has(j.category) ? 'booru' : j.tagger ? 'tagger' : 'none'
-  // The close calls, and last the tagger's guess (shown on the picture's own square), each with the tags only it has, so look-alike
-  // variants can be told apart.
+  // The close calls, and last the tagger's guess (shown on the picture's own square), each with the tags no close call but it has,
+  // so look-alike variants can be told apart (the tagger agreeing with one doesn't hide what sets it apart).
   const cands = j.candidates && [...j.candidates, ...j.tagger ? [{ tagger: true, thumb: thumbPath(item), post: tagger.post(j.tagger) }] : []]
   const sets = cands?.map(c => new Set(words(c.post.tag_string_general)))
   // A candidate's thumb, which the sidecar names (an older one keeps its path), in the picture's own thumbs.
   const cand = c => c.thumb && path.join(inner(path.dirname(item.file)), 'thumbs', path.win32.basename(c.thumb))
-  const candidates = cands?.map((c, i) => ({ score: c.score, tagger: c.tagger, url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && o.has(t))) }))
+  const candidates = cands?.map((c, i) => ({ score: c.score, tagger: c.tagger, url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && !cands[k].tagger && o.has(t))) }))
   // The post the caption's tags came from: the matched one for lookups, the pulled one for booru pulls (a tag search's page URL isn't it).
   const p = j.booru ?? (BOORU.has(j.category) ? j : null), from = p && { site: p.category, url: postUrl(p) }
   const m = facts(j)
-  return { site: j.category === 'exhentai' ? 'ehentai' : j.category, ai: tags.some(t => /^ai[-_]generated$/.test(t)), rating: rating(b), artist: m.artist, character: m.character, copyright: m.copyright, tags: txtTags(item.file) ?? m.tags, quality: quality(prof, m), tagged, candidates, from }
+  return { site: j.category === 'exhentai' ? 'ehentai' : j.category, ai: tags.some(t => /^ai[-_]generated$/.test(t)), rating: rating(b), artist: m.artist, character: m.character, copyright: m.copyright, tags: written ?? m.tags, quality: quality(prof, m), tagged, candidates, from }
 }
 // The general tags are the .txt's once it is there (what was written there by hand too), so search, piles and Statistics see what
-// the caption says; the sidecar's until then.
-const txtTags = file => fs.existsSync(txt(file)) ? tagsOf(file).split(',').map(t => t.trim().replace(/ /g, '_')).filter(Boolean).join(', ') : null
+// the caption says; the sidecar's until then, or none.
+const txtTags = file => fs.existsSync(txt(file)) ? commas(tagsOf(file)).map(t => t.replace(/ /g, '_')).join(', ') : undefined
 
 // Grid thumbnails live in the project's .epiphany, never among its pictures: the square the grid shows (the middle), 400 px, cached
 // as JPEG. A long picture's short side is 400 too (it came back thin, blurred in the square; on macOS squashed), no other is any bigger.
@@ -153,9 +153,14 @@ const thumb = async (item, load) => { // load: list()'s, the grid drawn anew fro
 }
 
 // A picture's sidecar; a right-click save has none until a lookup writes one, and one cut off mid-write reads as none (the
-// library still loads; the next lookup writes it afresh).
-const sidecar = (item, none = { category: new URL(item.page).host, page: item.page }) => { try { return readJson(json(item.file), none) } catch { return none } }
+// library still loads; the next lookup writes it afresh). gallery-dl writes a tweet's id as a number past 2^53, which JSON.parse
+// would round to another tweet's: such a number is read as its digits.
+const exact = (k, v, c) => typeof v === 'number' && !Number.isSafeInteger(v) && /^-?\d+$/.test(c.source) ? c.source : v
+const sidecar = (item, none = { category: new URL(item.page).host, page: item.page }) => { try { return readJson(json(item.file), none, exact) } catch { return none } }
 const enrich = async (item, prof, load) => { const e = withUrl({ ...item, ...info(item, prof), size: measure(item.file) }); e.thumb = await thumb(e, load); return e }
+// The page told a picture's fresher facts; rewrite: its sidecar changed, the .txt rebuilt from it first.
+const resend = item => enrich(item).then(e => send('saved', { ...e, replace: true }))
+const rewrite = (item, j) => { writeJson(json(item.file), j); recaption(item, j); resend(item) }
 
 const record = (item, p = settings().project) => { // p: a pull's own project, though another be opened before its files land
   fs.appendFileSync(jsonl(p), JSON.stringify({ ...item, file: path.basename(item.file) }) + '\n')
@@ -191,7 +196,7 @@ function createWindow() {
     titleBarOverlay: { height: 56 },
     trafficLightPosition: { x: 20, y: 21 }, // macOS: its buttons centred in the header
     icon: icon('icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, additionalArguments: ['--calls=' + Object.keys(HANDLERS)] } // preload.js: one api call each
   })
   win.once('ready-to-show', () => { win.show(); if (saved.maximized) win.maximize() })
   win.on('close', e => {
@@ -268,11 +273,7 @@ const lookup = async (j, file, say = () => {}) => { // say: the step it is on, f
   // one: the tags must name exactly one post (a multi-page pixiv work is several posts; the wrong page would get the wrong tags)
   const dan = (tags, one) => get(`https://danbooru.donmai.us/posts.json?limit=2&tags=${encodeURIComponent(tags)}`, r => r?.[0] && !(one && r[1]) ? { ...r[0], category: 'danbooru' } : null)
   const md5 = crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex')
-  // The source id: from gallery-dl's metadata, the page a right-click save came from, or the source a post names (yande.re's).
-  const at = [j.page, j.source].join(' ')
-  const pix = j.category === 'pixiv' ? j.id : at.match(/(?:pixiv\.net\/(?:en\/)?artworks\/|illust_id=|pximg\.net\/\S*\/)(\d+)/)?.[1]
-  const tw = j.category === 'twitter' ? j.tweet_id : at.match(/(?:twitter|x)\.com\/\w+\/status\/(\d+)/)?.[1]
-  const key = pix ? `pixiv_id:${pix}` : tw ? `source:*status/${tw}*` : null
+  const key = sourceKey(j) // its pixiv work or tweet (sites.js)
   const gel = () => get(`https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&limit=1&tags=md5:${md5}${gelCreds()}`, r => r?.post?.[0] ? { ...r.post[0], category: 'gelbooru' } : null)
   // Exact bytes first, then the source id, then similarity. The search engine's booru (Settings > General) first, as close ones go.
   const engine = settings().engine, before = (a, b) => (b === engine) - (a === engine)
@@ -334,30 +335,34 @@ const importFiles = paths => {
     .filter(f => PICTURE.test(f) && fs.statSync(f).isFile() && path.dirname(f) !== d) // one of the project's own: there already
   if (!files.length) return note('No pictures there')
   if (!ethereal()) for (const f of files) {
-    let name = path.basename(f)
-    for (let k = 1; fs.existsSync(path.join(d, name)); k++) name = `${k}_${path.basename(f)}`
-    fs.copyFileSync(f, path.join(d, name))
-    const item = record({ file: path.join(d, name), src: pathToFileURL(f).href, page: pathToFileURL(f).href, time: new Date().toISOString() }, s.project)
+    const file = free(d, f)
+    fs.copyFileSync(f, file)
+    const item = record({ file, src: pathToFileURL(f).href, page: pathToFileURL(f).href, time: new Date().toISOString() }, s.project)
     if (s.lookup) lookSoon(item)
   }
   note(`${files.length} imported`)
 }
-// A shared picture (share.js), found by its name: in the project already, else got as its sharer got it (one gallery-dl finds there
-// already counts); one alone is it, and none of several not so named. Then what they wrote by hand, over what its lookup found.
+// Where f goes in folder d: under its own name, else numbered (1_x.jpg, 2_x.jpg...).
+const free = (d, f) => { let n = path.basename(f); for (let k = 1; fs.existsSync(path.join(d, n)); k++) n = `${k}_${path.basename(f)}`; return path.join(d, n) }
+// A shared picture (share.js), found by its name: in the project already if its sidecar names the shared page (another picture of
+// that name isn't it), else got as its sharer got it, the ones gallery-dl finds there already counted; one alone is it, and none of
+// several not so named. Then what they wrote by hand, over what its lookup found (one a pull under way queued: once that is done).
 const importShared = async s => {
-  const d = dir(), name = s.name && path.basename(s.name), at = file => ({ file, page: s.page, project: settings().project })
-  let list, there = PICTURE.test(name) && fs.existsSync(path.join(d, name))
-  if (there) list = [at(path.join(d, name))]
-  else try { list = [s.src ? await save({ src: s.src, page: s.page }) : await pull({ page: s.page, range: s.range })].flat() }
-  catch (e) { if (!e.had?.length) throw e; list = e.had.map(at); there = true }
-  const item = list.find(i => path.basename(i.file) === name) ?? (list.length === 1 ? list[0] : null)
-  if (!item) throw new Error(`Can't tell the shared one among ${list.length} from ${new URL(s.page).host}`)
-  if (there) note('Already there')
-  await item.looked
+  web(s.page) // anyone's text: a web page only, as a pull's
+  const d = dir(), name = s.name && path.basename(s.name), f = name && path.join(d, name), at = file => ({ file, page: s.page, project: settings().project })
+  const mine = PICTURE.test(name) && fs.existsSync(f) && sidecar({ file: f }, null)
+  let got = [], had = []
+  if (mine && own(mine, s.page)?.page === s.page) had = [f]
+  else try { const r = await (s.src ? save({ src: s.src, page: s.page }) : pull({ page: s.page, range: s.range })); got = [r].flat(); had = r.had ?? [] }
+  catch (e) { if (!e.had?.length) throw e; had = e.had }
+  const list = [...got, ...had.map(at)], item = list.find(i => path.basename(i.file) === name) ?? (list.length === 1 ? list[0] : null)
+  if (!item) throw new Error(`${list.length} pulled, none is it`)
+  if (!got.includes(item)) note('Already there')
+  await (item.looked ?? looking?.find(i => i.file === item.file)?.looked)
   const j = sidecar(item)
   if (Object.keys(s.edit).length) { j.edit = { ...j.edit, ...s.edit }; writeJson(json(item.file), j) }
   if (s.tags !== undefined) fs.writeFileSync(txt(item.file), s.tags)
-  enrich(item).then(e => send('saved', { ...e, replace: true }))
+  resend(item)
 }
 // Preview > More > Share: the line on the clipboard; the tags only if they were written by hand. Its source: the picture's own page
 // (sites.js), else where it came from: a right-click save's image, or the page it was pulled from; its name, to find it by.
@@ -393,6 +398,7 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
     '--Print', 'post:+{count|filecount|page_count}',
     '--range', r, '-D', d, '--', page])
   stop.child = g.child
+  landing = true
   // gallery-dl's lines as it goes: a file it fetched (its path, its sidecar written by then), one already there (# path), a post
   // (+ how many files it has). A new picture goes into the grid and the lookups as it lands. Out of how many: when the page is one
   // post that says (a gallery, a pixiv work, a tweet), as many as the range takes of them; a page of posts doesn't say.
@@ -416,6 +422,7 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
     } catch (e) { broke ??= e }
   })
   const failed = await g.then(() => broke, e => e) // what arrived before a failure or a stop is kept all the same
+  landing = false
   for (const f of fs.readdirSync(d)) if (!before.has(f) && f.endsWith('.part')) fs.rmSync(path.join(d, f), { force: true })
   if (gone) for (const i of items) for (const f of [i.file, json(i.file)]) fs.rmSync(f, { force: true })
   if (looking?.stopped) looking = null // lookups stopped by their ✕ stay so to the end of the pull (lookSoon)
@@ -423,14 +430,14 @@ async function pullOne({ page, range: r }, stop = {}, tick = () => {}) { // r: w
   if (failed && !items.length && /Unsupported URL/.test(failed.message)) throw new Error(`Can't pull from ${new URL(page).host}`) // no site gallery-dl knows
   if (failed) throw items.length ? new Error(`${items.length} kept, then: ${failed.message}`) : failed
   if (!items.length) throw Object.assign(new Error('Nothing new from ' + new URL(page).host), { had }) // a shared one may be there already
-  return items
+  return Object.assign(items, { had })
 }
 
 // Each project's meta.jsonl, the lines whose picture is there. A picture at the folder's root no line names (put there by hand, or a
 // folder opened as a project) gets one, and shows pending. No line is dropped: a picture that comes back has its record again. An
 // opened folder that isn't there (a drive not plugged in) is left out, its .epiphany untouched. One that can't be read or written (a
 // folder denied, a meta.jsonl locked) shows empty, the rest load; a line cut off mid-write is passed over, left in the file.
-const list = async () => (await Promise.all(projects().map(async p => { try {
+const list = async (load = true) => (await Promise.all(projects().map(async p => { try { // load: false for another reader than the grid (the viewer)
   if (!fs.existsSync(folder(p))) return []
   const d = dir(p), f = jsonl(p), prof = profile()
   const lines = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').flatMap(l => { try { const o = JSON.parse(l); return [{ ...o, file: path.join(d, path.win32.basename(o.file)) }] } catch { return [] } }) : [], named = new Set(lines.map(l => l.file))
@@ -439,7 +446,7 @@ const list = async () => (await Promise.all(projects().map(async p => { try {
     fs.appendFileSync(f, JSON.stringify({ ...l, file: path.basename(file) }) + '\n')
     lines.push(l)
   }
-  return await Promise.all(lines.filter(l => fs.existsSync(l.file)).map(l => enrich({ ...l, project: p }, prof, true)))
+  return await Promise.all(lines.filter(l => fs.existsSync(l.file)).map(l => enrich({ ...l, project: p }, prof, load)))
 } catch (e) { console.error(`${p}: ${e.message}`); return [] } }))).flat()
 
 const newProject = name => { if (/^[\w-]+$/.test(name)) dir(name) }
@@ -460,22 +467,24 @@ const openFolder = async d => {
 // The .txt, its old names read as the current ones while aliases are on (below), so its tags agree with the names above them.
 const tagsOf = file => {
   const t = fs.existsSync(txt(file)) ? fs.readFileSync(txt(file), 'utf8') : ''
-  return aliasing() ? [...new Set(t.split(',').map(x => x.trim()).filter(Boolean).map(x => {
+  return aliasing() ? [...new Set(commas(t).map(x => {
     const k = x.replace(/ /g, '_'), to = renamed('tags', k)
     return to === k ? x : to.replace(/_/g, ' ')
   }))].join(', ') : t
 }
 // The head from the sidecar under the current profile, then the .txt.
 const getCaption = item => ({ head: caption(profile(), facts(sidecar(item))), tags: tagsOf(item.file) })
-// The sidecar is the record; a caption written by hand lives in the .txt only, until the next rebuild from the sidecar.
-const setCaption = (item, text) => { fs.writeFileSync(txt(item.file), text); enrich(item).then(e => send('saved', { ...e, replace: true })) }
+// The sidecar is the record; a caption written by hand lives in the .txt only, until the next rebuild from the sidecar. The
+// preview's own, so the picture comes back in the answer, not as 'saved': that would draw the preview anew under the hand writing.
+const setCaption = (item, text) => { fs.writeFileSync(txt(item.file), text); return enrich(item) }
 // Right-click > Edit > Add tags: general tags onto several pictures' .txt, after what each has (one there already stays where it is).
 // Written by hand as any there: the next rebuild from the sidecar (Look up, the tagger) drops them.
 const addTags = (items, text) => {
-  const add = text.split(',').map(t => t.trim().replace(/_/g, ' ')).filter(Boolean)
-  for (const item of items) {
-    const was = fs.existsSync(txt(item.file)) ? fs.readFileSync(txt(item.file), 'utf8').split(',').map(t => t.trim()).filter(Boolean) : []
-    setCaption(item, [...new Set([...was, ...add])].join(', '))
+  const add = commas(text).map(t => t.replace(/_/g, ' '))
+  if (add.length) for (const item of items) {
+    const was = fs.existsSync(txt(item.file)) ? commas(fs.readFileSync(txt(item.file), 'utf8')) : []
+    fs.writeFileSync(txt(item.file), [...new Set([...was, ...add])].join(', '))
+    resend(item)
   }
 }
 const open = url => shell.openExternal(url)
@@ -484,30 +493,31 @@ const capybara = () => { const l = readJson(path.join(__dirname, 'capybara_s_pla
 // Right-click on a picture. Delete goes to the Recycle Bin, so no confirm.
 const remove = async item => {
   for (const f of [item.file, json(item.file), txt(item.file)]) if (fs.existsSync(f)) await shell.trashItem(f)
-  unlist(item)
+  unlist([item])
   fs.rmSync(thumbPath(item), { force: true })
   send('removed', item.file)
 }
-// Its line out of its project's meta.jsonl; one cut off stays.
-const unlist = item => {
-  const m = jsonl(item.project), name = path.basename(item.file)
-  fs.writeFileSync(m, fs.readFileSync(m, 'utf8').split('\n').filter(l => { try { return l && path.win32.basename(JSON.parse(l).file) !== name } catch { return true } }).join('\n') + '\n')
+// Their lines out of their projects' meta.jsonl, each read and written once; one cut off stays.
+const unlist = items => {
+  for (const [p, l] of Map.groupBy(items, i => i.project)) {
+    const m = jsonl(p), names = new Set(l.map(i => path.basename(i.file)))
+    fs.writeFileSync(m, fs.readFileSync(m, 'utf8').split('\n').filter(x => { try { return x && !names.has(path.win32.basename(JSON.parse(x).file)) } catch { return true } }).join('\n') + '\n')
+  }
 }
 // Right-click > Move to, Copy to: pictures into another project, with what its .epiphany keeps about them (sidecar, caption, square)
 // and their records (page, time); a name taken there gets a number, as a drop's does. Onto another drive: copied, then the old goes.
 const carry = (items, to, move) => {
-  const d = dir(to), moved = items.filter(i => i.project !== to)
+  const d = dir(to), done = []
   const go = (a, b) => { if (!fs.existsSync(a)) return; if (!move) return fs.copyFileSync(a, b); try { fs.renameSync(a, b) } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(a, b); fs.rmSync(a) } }
-  for (const item of moved) {
-    let name = path.basename(item.file)
-    for (let k = 1; fs.existsSync(path.join(d, name)); k++) name = `${k}_${path.basename(item.file)}`
-    const file = path.join(d, name)
-    for (const [a, b] of [[item.file, file], [json(item.file), json(file)], [txt(item.file), txt(file)], [thumbPath(item), thumbPath({ file })]]) go(a, b)
-    fs.appendFileSync(jsonl(to), JSON.stringify({ file: name, src: item.src, page: item.page, time: item.time }) + '\n')
-    if (move) { unlist(item); send('removed', item.file) }
-    enrich({ file, src: item.src, page: item.page, time: item.time, project: to }).then(e => send('saved', e))
-  }
-  note(`${moved.length} ${move ? 'moved' : 'copied'} to ${to}`)
+  try {
+    for (const item of items.filter(i => i.project !== to)) {
+      const file = free(d, item.file)
+      for (const [a, b] of [[item.file, file], [json(item.file), json(file)], [txt(item.file), txt(file)], [thumbPath(item), thumbPath({ file })]]) go(a, b)
+      record({ file, src: item.src, page: item.page, time: item.time }, to)
+      done.push(item)
+    }
+  } finally { if (move) { unlist(done); for (const i of done) send('removed', i.file) } } // the ones gone, though one after them failed
+  note(`${done.length} ${move ? 'moved' : 'copied'} to ${to}`)
 }
 
 // Manual lookup for any picture, including right-click saves that have no sidecar.
@@ -533,9 +543,7 @@ const categorize = async p => {
 const adopt = async (item, j, hit) => {
   j.booru = await categorize(hit)
   delete j.candidates
-  writeJson(json(item.file), j)
-  recaption(item, j)
-  enrich(item).then(e => send('saved', { ...e, replace: true }))
+  rewrite(item, j)
 }
 // Looked up: a non-booru picture, and konachan's (danbooru's words, many old, no artist told apart): a sure match over its own.
 const looks = j => !BOORU.has(j.category) || j.category === 'konachan'
@@ -543,7 +551,7 @@ const looks = j => !BOORU.has(j.category) || j.category === 'konachan'
 const resolve = async (item, j, say) => {
   delete j.candidates
   // Pulled from a booru: its own tags are the caption, nothing to look up (this re-renders it under the current profile).
-  if (!looks(j)) { recaption(item, j); enrich(item).then(e => send('saved', { ...e, replace: true })); return j }
+  if (!looks(j)) { recaption(item, j); resend(item); return j }
   const hit = await lookup(j, item.file, say)
   if (hit) { await adopt(item, j, hit); return hit }
   if (BOORU.has(j.category)) return hit
@@ -553,7 +561,7 @@ const resolve = async (item, j, say) => {
   // No booru has it for sure: the tagger's guess, one of the picks beside close calls. It writes the sidecar; failed, it is written here.
   let tagged
   if (!j.booru && !j.tagger && settings().autotag && tagger.has()) { say?.(tagger.onCpu() ? 'tagging on CPU' : 'tagging with the tagger'); tagged = await tagIt(item, j).then(() => true, e => note(`Tagger: ${e.message}`, true)) }
-  if (!tagged && (j.candidates || who)) { writeJson(json(item.file), j); enrich(item).then(e => send('saved', { ...e, replace: true })) }
+  if (!tagged && (j.candidates || who)) { writeJson(json(item.file), j); resend(item) }
   return hit
 }
 // The account a picture was posted from, as a page of it danbooru's artist entries list (gallery-dl's fields per site).
@@ -575,11 +583,10 @@ const relookup = async item => {
 const tagger = Tagger(path.join(HOME, 'models'))
 const tagIt = async (item, j = sidecar(item)) => {
   j.tagger = await tagger.guess(item.file)
-  writeJson(json(item.file), j)
-  recaption(item, j)
-  enrich(item).then(e => send('saved', { ...e, replace: true }))
+  rewrite(item, j)
 }
-// A picture pulled from a booru keeps its own tags; a booru match can be replaced (a variant taken for it).
+// A picture pulled from a booru keeps its own tags, back to them from a match it took (konachan's); another's booru match can be
+// replaced (a variant taken for it).
 const tag = async items => {
   if (!tagger.has()) return note('Install tagger in Instruments')
   let stopped
@@ -590,7 +597,7 @@ const tag = async items => {
     t.set(`Tagging${tagger.onCpu() ? ' on CPU' : ''}${items.length > 1 ? ` ${k + 1}/${items.length}` : ''}`)
     try {
       const j = sidecar(item)
-      if (BOORU.has(j.category)) kept++
+      if (BOORU.has(j.category)) { if (j.booru) { delete j.booru; rewrite(item, j) } kept++ }
       else { delete j.booru; delete j.candidates; await tagIt(item, j); done++ } // a match it replaces: likely a look-alike variant; Look up finds it again
     } catch (e) { note(`Tagger: ${e.message}`, true) }
   }
@@ -641,14 +648,15 @@ const exportItems = async items => {
   note(`${items.length} pictures, ${captions} captions → ${path.basename(d)}`)
   shell.showItemInFolder(d)
 }
-// Several at once, one result at the end. items may grow as it goes (lookSoon).
+// Several at once, one result at the end. items may grow as it goes (lookSoon); stopped, the rest are passed over.
 const lookupAll = async items => {
-  let stopped, all = items
+  let stopped, done = 0
   const t = task(`Looking up 0/${items.length}`, () => stopped = true)
   let matched = 0, unsure = 0, tagged = 0
   for (const [k, item] of items.entries()) {
-    if (stopped) { items.stopped = true; items = items.slice(0, k); break } // stopped: the array lookSoon keeps adding to
-    try {
+    if (stopped) items.stopped = true // the array lookSoon keeps adding to
+    else try {
+      done++
       const j = sidecar(item)
       if (await resolve(item, j, s => t.set(`Looking up ${k + 1}/${items.length}: ${s}`))) matched++
       else if (j.candidates) unsure++
@@ -656,8 +664,7 @@ const lookupAll = async items => {
     } catch (e) { note(e.message, true) }
     turns.get(item)?.()
   }
-  for (const i of all) turns.get(i)?.() // stopped: the rest passed over
-  t.end(`${stopped ? 'Stopped: ' : ''}${matched} matched, ${unsure} to pick, ${tagged ? `${tagged} tagged, ` : ''}${items.length - matched - unsure - tagged} none`)
+  t.end(`${stopped ? 'Stopped: ' : ''}${matched} matched, ${unsure} to pick, ${tagged ? `${tagged} tagged, ` : ''}${done - matched - unsure - tagged} none`)
 }
 // Quality, series, characters or artists written by hand (right-click > Edit), for the tagger's misses and mistakes: one field of several
 // pictures, overwritten whatever each had. Kept through lookups and tagger runs; '' leaves the field empty.
@@ -667,28 +674,27 @@ const setField = (items, field, text) => {
     const j = sidecar(item)
     ;(j.edit ??= {})[field] = v
     writeJson(json(item.file), j)
-    enrich(item).then(e => send('saved', { ...e, replace: true }))
+    resend(item)
   }
 }
 // Pulled pictures, looked up one at a time as they land (IQDB uploads take seconds each): one joins the lookups under way, its
-// count growing, or starts them. Stopped by their ✕, the rest of the pull isn't looked up either: it joins the stopped ones.
+// count growing, or starts them. Stopped by their ✕, the rest of the pull isn't looked up either: it joins the stopped ones, till
+// the pull is in (landing); what comes after is looked up again.
 // item.looked: its turn done (or passed over), for a shared picture's own fields to go on after (importShared); not a field: items go
 // over IPC.
-let looking
+let looking, landing
 const turns = new WeakMap()
 const lookSoon = item => {
   Object.defineProperty(item, 'looked', { value: new Promise(r => turns.set(item, r)) })
   if (looking) { looking.push(item); if (looking.stopped) turns.get(item)(); return }
-  looking = [item]; lookupAll(looking).finally(() => looking = looking.stopped ? looking : null)
+  looking = [item]; lookupAll(looking).finally(() => looking = looking.stopped && landing ? looking : null)
 }
 // The user picked one of the close matches, or the tagger's guess after them.
 const pick = (item, i) => {
   const j = sidecar(item), c = j.candidates[i]
   if (c) return adopt(item, j, c.post)
   delete j.booru; delete j.candidates
-  writeJson(json(item.file), j)
-  recaption(item, j)
-  enrich(item).then(e => send('saved', { ...e, replace: true }))
+  rewrite(item, j)
 }
 // A site's search for a tag, in the browser: the search box's site scope and the tag menu.
 const search = (site, tag) => shell.openExternal(SEARCH[site](tag))
@@ -715,7 +721,7 @@ const menu = items => void Menu.buildFromTemplate([
   { label: 'Look up tags', click: () => items.length > 1 ? lookupAll(items) : relookup(items[0]) },
   { label: 'Run the tagger', click: () => tag(items) },
   { label: 'Edit', submenu: [['quality', 'Quality'], ['copyright', 'Series'], ['character', 'Characters'], ['artist', 'Artists']].map(([field, label]) => ({ label: label + '…',
-    click: () => send('edit', { items, field, label, ...field === 'quality' && { options: profile().qualities.split(',').map(t => t.trim()).filter(Boolean) } }) })) // quality: the profile's words to pick from
+    click: () => send('edit', { items, field, label, ...field === 'quality' && { options: commas(profile().qualities) } }) })) // quality: the profile's words to pick from
     .concat({ label: 'Add tags…', click: () => send('edit', { items, field: 'tags', label: 'Tags to add', add: true }) }) },
   // ponytail: every project in a submenu; a long list of them wants a search box
   ...[['Move to', true], ['Copy to', false]].map(([label, move]) => ({ label, submenu: projects().filter(p => !items.every(i => i.project === p))
@@ -740,7 +746,7 @@ const EXT = app.isPackaged ? path.join(process.resourcesPath, 'extension') : pat
 const { checkUpdate, update } = require('./update')({ task, note, busy: () => running.size })
 
 const instruments = async () => {
-  const v = await gdl(['--version']).then(v => v.trim(), () => null)
+  const v = await gallery.version()
   return {
     'gallery-dl': { status: v, action: v ? 'Update' : 'Install' },
     extension: { status: `${readJson(path.join(EXT, 'manifest.json'), {}).version ?? '?'}, port ${PORT}${listening === false ? ' taken' : ''}`, action: 'Export' },
@@ -753,9 +759,10 @@ const INSTR = path.join(__dirname, 'instruments')
 const instrumentList = () => fs.readdirSync(INSTR, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => ({
   ...readJson(path.join(INSTR, d.name, 'instrument.json'), {}), name: d.name,
   files: ['page.css', 'page.js'].filter(f => fs.existsSync(path.join(INSTR, d.name, f))).map(f => `instruments/${d.name}/${f}`) }))
+const safe = () => app.commandLine.hasSwitch('safe') // launched with -safe (or --safe)
 // Its main.js, if any: called once with what it may use of the app, it hands back what its page.js calls (api.instrument).
 const mains = Object.fromEntries(fs.readdirSync(INSTR).filter(n => fs.existsSync(path.join(INSTR, n, 'main.js')))
-  .map(n => [n, require(path.join(INSTR, n, 'main.js'))({ list, projects, getCaption, settings, PROFILES, PORT })]))
+  .map(n => [n, require(path.join(INSTR, n, 'main.js'))({ list, projects, getCaption, settings, safe, PROFILES, PORT })]))
 
 const exportExtension = async () => {
   const { filePaths: [d] } = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
@@ -767,15 +774,15 @@ const exportExtension = async () => {
 }
 
 const installGdl = async () => {
-  const was = await gdl(['--version']).then(v => v.trim(), () => null), t = task(was ? 'Updating gallery-dl' : 'Downloading gallery-dl')
+  const was = await gallery.version(), t = task(was ? 'Updating gallery-dl' : 'Downloading gallery-dl')
   try { const v = await gallery.install(); t.end(v === was ? 'gallery-dl up to date' : `gallery-dl ${v} installed`); return v } catch (e) { t.end(); note(e.message, true) }
 }
 
 const HANDLERS = { list, projects, newProject, getSettings: settings, setSettings: v => { writeJson(SETTINGS, v); if (!v.aliases !== !aliasing()) useAliases(v.aliases) }, profiles: () => PROFILES, getCaption, setCaption, addTags, setField, open, editTemplate, templateInfo, resetTemplate,
-  capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, carry, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred, oauth, stopTask, paste, importFiles, share: shareItem,
+  capybara, oldLayout, migrate, lookup: relookup, lookupAll, pick, projectMenu, removeProject, openFolder, carry, searchSites: () => Object.keys(SEARCH), search, tagMenu, menu, quoteSources: () => quotes.sources, quote: () => quotes.quote(settings().quote), getCreds, setCred,
+  oauth: site => gallery.has() ? oauth(site) : note('Install gallery-dl in Settings > Instruments', true), stopTask, paste, importFiles, share: shareItem,
   checkUpdate, update, instruments, instrumentList, instrument: (name, fn, ...a) => mains[name][fn](...a), exportExtension, installGdl, export: exportItems,
-  safe: () => app.commandLine.hasSwitch('safe'), // launched with -safe (or --safe)
-  tagWiki, tagsFor, tag, installTagger, removeTagger: tagger.remove, devtools: () => win.webContents.toggleDevTools(), restart: () => { app.relaunch(); app.quitting = true; app.quit() } } // debug mode; quit, not exit, so the window's bounds are saved
+  safe, tagWiki, tagsFor, tag, installTagger, removeTagger: tagger.remove, devtools: () => win.webContents.toggleDevTools(), restart: () => { app.relaunch(); app.quitting = true; app.quit() } } // debug mode; quit, not exit, so the window's bounds are saved
 for (const [k, f] of Object.entries(HANDLERS)) ipcMain.handle(k, (_, ...a) => f(...a))
 ipcMain.on('theme', (_, t, bar) => { nativeTheme.themeSource = t; if (!MAC) win?.setTitleBarOverlay(bar) }) // native bits (select popups, title bar) follow nativeTheme, not our CSS
 

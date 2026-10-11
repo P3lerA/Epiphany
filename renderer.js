@@ -374,25 +374,30 @@ addEventListener('DOMContentLoaded', () => Promise.all([api.list(), api.projects
   settingsUI(profiles)
 }))
 api.onOpenProject(openProject)
+// They come in bursts (Add tags or Move to on hundreds of pictures, a pull): what is drawn from the whole library, once it has passed.
+let redraw
+const later = () => { clearTimeout(redraw); redraw = setTimeout(() => { drawSel(); changed(); refreshPiles() }, 50) }
+const tiles = file => document.querySelectorAll(`.grid img[data-file="${CSS.escape(file)}"]`)
 api.onRemoved(file => {
   items = items.filter(i => i.file !== file)
-  if (sel.delete(file)) drawSel()
-  document.querySelectorAll('.grid img').forEach(i => { if (i.dataset.file === file) i.remove() })
-  changed()
-  refreshPiles()
+  sel.delete(file)
+  tiles(file).forEach(i => i.remove())
+  later()
 })
+// Same picture, fresher facts, over what it had: tags looked up ('saved'; a shared one there already comes as its file), or the
+// preview's own caption (setCaption's answer, preview.js).
+const fresher = i => {
+  const k = items.findIndex(x => x.file === i.file); i = items[k] = { ...items[k], ...i }
+  tiles(i.file).forEach(img => decorate(img, i))
+  later()
+  return i
+}
 api.onSaved(i => {
-  if (i.replace) { // same picture, fresher facts (tags looked up), over what it had (a shared one there already comes as its file)
-    const k = items.findIndex(x => x.file === i.file); i = items[k] = { ...items[k], ...i }
-    document.querySelectorAll('.grid img').forEach(img => { if (img.dataset.file === i.file) decorate(img, i) })
-    if (dlg.open && cur.file === i.file) preview(i)
-  } else {
-    items.unshift(i)
-    add($('#lobby'), i, true)
-    if (i.project === s.project) add(pgrid, i, true)
-  }
-  changed()
-  refreshPiles()
+  if (i.replace) { i = fresher(i); if (dlg.open && cur.file === i.file) preview(i); return }
+  items.unshift(i)
+  add($('#lobby'), i, true)
+  if (i.project === s.project) add(pgrid, i, true)
+  later()
 })
 
 // Lobby has no title of its own: a random line is the title. Click for another. While the search is one tag of the library, its

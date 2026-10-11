@@ -6,10 +6,12 @@ const { nativeImage } = require('electron')
 const fs = require('fs')
 const MAC = process.platform === 'darwin'
 
-// Width and height from a PNG, GIF, JPEG or WebP header (its first 64 KB); null for anything else.
+// Width and height from a PNG, GIF, JPEG or WebP header (its first 64 KB, into one buffer: measure is synchronous); null for
+// anything else, or a file that can't be read (locked, gone, a cloud file offline): list() measures every picture.
+const b = Buffer.alloc(65536)
 const measure = file => {
-  const b = Buffer.alloc(65536), fd = fs.openSync(file, 'r'), n = fs.readSync(fd, b, 0, b.length, 0)
-  fs.closeSync(fd)
+  let n
+  try { const fd = fs.openSync(file, 'r'); try { n = fs.readSync(fd, b, 0, b.length, 0) } finally { fs.closeSync(fd) } } catch { return null }
   const tag = (at, s) => b.toString('latin1', at, at + s.length) === s
   if (tag(1, 'PNG')) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) }
   if (tag(0, 'GIF')) return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) }

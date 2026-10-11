@@ -19,7 +19,7 @@ const KEY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke=
 const settingsUI = profiles => {
   loadInstruments()
   const general = $('#general')
-  // 0.1.2 only: the old layout's library moved over (main.js migrate), then read anew.
+  // 0.1.2 and the next: the old layout's library moved over (main.js migrate), then read anew.
   const move = general.querySelector('.move')
   api.oldLayout().then(old => move.hidden = !old)
   move.querySelector('button').onclick = e => { e.target.disabled = true; api.migrate().then(reread).then(() => move.hidden = true) }
@@ -29,17 +29,11 @@ const settingsUI = profiles => {
   api.searchSites().then(names => {
     general.querySelector('[name=engine]').innerHTML = names.map(n => `<option ${n === s.engine ? 'selected' : ''}>${n}</option>`).join('')
   })
-  general.querySelector('[name=theme]').value = localStorage.theme || 'system'
+  for (const c of general.querySelectorAll('[name]')) if (c.name in s) c[c.type === 'checkbox' ? 'checked' : 'value'] = s[c.name] // as onchange writes them
+  general.querySelector('[name=theme]').value = localStorage.theme || 'system' // these three: the machine's
   general.querySelector('[name=glass]').checked = root.classList.contains('glass')
-  general.querySelector('[name=lookup]').checked = s.lookup
-  general.querySelector('[name=autotag]').checked = s.autotag
-  general.querySelector('[name=aliases]').checked = s.aliases
-  general.querySelector('[name=scored]').checked = s.scored
-  Object.assign(general.querySelector('[name=safe]'), { checked: !!s.safe || safeCli, disabled: safeCli })
-  general.querySelector('[name=accept]').value = s.accept
-  general.querySelector('[name=debug]').checked = !!s.debug
-  general.querySelector('[name=ethereal]').checked = !!s.ethereal
   general.querySelector('[name=slow]').value = localStorage.slow || '1'
+  Object.assign(general.querySelector('[name=safe]'), { checked: !!s.safe || safeCli, disabled: safeCli })
   debug()
   general.onchange = e => {
     if (e.target.name === 'slow') { localStorage.slow = e.target.value; return debug() } // per machine, like the theme
@@ -51,7 +45,7 @@ const settingsUI = profiles => {
     if (e.target.name === 'engine') drawScope()
     if (e.target.name === 'debug') debug()
     if (e.target.name === 'safe') { setSafe(s.safe); applyFilters() }
-    if (e.target.name === 'scored') reread() // the heads and Statistics' quality, anew
+    if (e.target.name === 'scored') { reread(); draw() } // the heads and Statistics' quality anew; Profile's scores in use or not
   }
 
   const sites = $('#sites ul')
@@ -84,7 +78,7 @@ const settingsUI = profiles => {
       const reset = k in s.overrides ? ` <a href="#profile" data-reset="${k}">reset</a>` : ''
       const input = typeof v === 'boolean'
         ? `<input type="checkbox" name="${k}" ${cur ? 'checked' : ''}>`
-        : `<input type="text" name="${k}" value="${esc(cur)}">`
+        : `<input type="text" name="${k}" value="${esc(cur)}"${k === 'scores' && !s.scored ? ' disabled title="Off in General"' : ''}>` // General's Quality from booru score is the switch
       return `<li><span>${k}${reset}</span>${input}</li>`
     }).join('')
     drawTemplate()

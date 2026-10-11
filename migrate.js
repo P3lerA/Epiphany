@@ -1,4 +1,4 @@
-// The library's old layout to its new one, when Settings > General's button says so (0.1.2 only; until then an old project shows
+// The library's old layout to its new one, when Settings > General's button says so (0.1.2 and the next; until then an old project shows
 // empty, and what is pulled meanwhile already goes the new way). Its pictures sat in <name>/dataset with their sidecars,
 // captions and meta.jsonl, its thumbnails in <name>/thumbs. Now the pictures are the project folder itself, and what Epiphany keeps
 // about them is in <name>/.epiphany. Cut off anywhere, the next start finishes it: dataset/ goes last, and nothing is moved over

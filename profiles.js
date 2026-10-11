@@ -46,7 +46,7 @@ const caption = (profile, meta, tags = '') => {
     .split(',').map(x => x.trim()).filter(x => x && x !== '@').join(', ')
 }
 
-module.exports = { PROFILES, caption, exported, tagLine, quality }
+module.exports = { PROFILES, caption, exported, tagLine, quality, list }
 
 if (require.main === module) {
   const assert = require('assert')

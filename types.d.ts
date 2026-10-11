@@ -1,6 +1,7 @@
 // Types for the page's classic scripts (theme, renderer, motion, piles, preview, settings): they share one global scope, which
 // jsconfig.json makes the editor see as one program. main.js and preload.js are CommonJS modules and stay out of it.
-// The page's side of the IPC is written by hand: keep Api in step with preload.js (CALLS, EVENTS) and the main.js HANDLERS.
+// The page's side of the IPC is written by hand: keep Api in step with the main.js HANDLERS (preload.js makes a call of each) and
+// preload.js's EVENTS.
 
 /** A picture, as main.js enrich() hands it over. */
 interface Item {
@@ -12,7 +13,7 @@ interface Item {
   artist?: string; character?: string; copyright?: string; tags?: string // comma-joined, underscores kept (artist: 'a, @b')
   quality?: string // written by hand, or the profile's word for the booru score
   tagged: 'booru' | 'unsure' | 'tagger' | 'none' // tagger: no booru has it, the tagger guessed
-  candidates?: { score?: number; tagger?: boolean; url: string; head: string; tags: string; post?: string; plus: string[] }[] // close matches waiting for a pick
+  candidates?: { score?: number; tagger?: boolean; url?: string; head: string; tags: string; post?: string; plus: string[] }[] // close matches waiting for a pick, then the tagger's guess
   from?: { site: string; url?: string } // the booru post the tags came from
   replace?: true // onSaved: same picture, fresher facts
 }
@@ -25,6 +26,7 @@ interface Settings {
   folders: Record<string, string> // projects opened from elsewhere (Projects > Open folder): name -> path
   hideInLobby: string[] // projects the Lobby leaves out
   instruments: Record<string, true> // the installed ones (instruments/README.md)
+  viewer?: { token: string; all?: boolean } // instruments/viewer: the link's token; all: not General only
 }
 
 interface Api {
@@ -35,12 +37,12 @@ interface Api {
   setSettings(s: Settings): Promise<void>
   profiles(): Promise<Record<string, Profile>>
   getCaption(item: Item): Promise<{ head: string; tags: string }> // head: the profile's part, from the sidecar; tags: the .txt
-  setCaption(item: Item, text: string): Promise<void> // the .txt only; a rebuild from the sidecar replaces it
+  setCaption(item: Item, text: string): Promise<Item> // the .txt only, a rebuild from the sidecar replaces it; the picture anew, no 'saved'
   addTags(items: Item[], text: string): Promise<void> // comma-separated, after what each .txt has
   setField(items: Item[], field: 'quality' | 'copyright' | 'character' | 'artist', text: string): Promise<void> // comma-separated names, over the booru's or the tagger's
   open(url: string): Promise<void>
   capybara(): Promise<void>
-  oldLayout(): Promise<boolean> // 0.1.2 only: a project still in the layout before (main.js migrate)
+  oldLayout(): Promise<boolean> // 0.1.2 and the next: a project still in the layout before (main.js migrate)
   migrate(): Promise<void>
   editTemplate(): Promise<string>
   templateInfo(): Promise<{ text: string; custom: boolean }>
@@ -65,6 +67,7 @@ interface Api {
   update(): Promise<void>
   instruments(): Promise<Record<string, { status: string; action: string }>>
   instrumentList(): Promise<{ name: string; about?: string; files: string[] }[]> // instruments/README.md
+  instrument(name: string, fn: string, ...args: unknown[]): Promise<any> // a call an instrument's main.js hands back
   exportExtension(): Promise<void>
   installGdl(): Promise<string>
   export(items: Item[]): Promise<void>

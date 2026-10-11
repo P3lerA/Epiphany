@@ -21,6 +21,7 @@ module.exports = home => {
     return p
   }
   const gdl = args => run(EXE, args)
+  const version = async () => has() ? gdl(['--version']).then(v => v.trim(), () => null) : null
   // The whole tree: gallery-dl.exe unpacks itself and runs as a child of its own. On macOS it is Python itself.
   const kill = child => MAC ? child.kill() : execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => {})
 
@@ -42,7 +43,7 @@ module.exports = home => {
     } else {
       const get = url => fetch(url, { signal: AbortSignal.timeout(120000) }).then(r => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r })
       const rel = await get('https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest').then(r => r.json())
-      const now = has() && await gdl(['--version']).then(v => v.trim(), () => null)
+      const now = await version()
       if (now === rel.tag_name.replace(/^v/, '')) return now // up to date: nothing to fetch
       const asset = n => rel.assets.find(a => a.name === n)?.browser_download_url
       if (!asset('gallery-dl.exe')) throw new Error('no gallery-dl.exe in ' + rel.tag_name)
@@ -55,5 +56,5 @@ module.exports = home => {
     return gdl(['--version']).then(v => v.trim())
   }
 
-  return { CONFIG, gdl, has, kill, oauth, install }
+  return { CONFIG, gdl, has, version, kill, oauth, install }
 }

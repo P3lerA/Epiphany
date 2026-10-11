@@ -12,7 +12,7 @@ const nextPending = () => {
   const imgs = shown(cur.root), i = imgs.findIndex(x => x.dataset.file === cur.file)
   return [...imgs.slice(i + 1), ...imgs.slice(0, i)].find(x => pending(x.dataset.tagged))
 }
-// More's size: the picture's own, once loaded (the same one again loads nothing, its size stays).
+// More's size: the header's (preview), then the picture's own once loaded (the same one again loads nothing, its size stays).
 dlg.querySelector('figure > img').onload = e => dlg.querySelector('.res').textContent = `${e.target.naturalWidth} × ${e.target.naturalHeight}`
 dlg.querySelector('.prev').onclick = () => step(-1)
 dlg.querySelector('.next').onclick = () => step(1)
@@ -28,6 +28,7 @@ const preview = async (item, root) => {
   dlg.querySelector('.prev').hidden = !prev
   dlg.querySelector('.next').hidden = !next
   dlg.querySelector('img').src = item.url
+  dlg.querySelector('.res').textContent = item.size ? `${item.size.width} × ${item.size.height}` : '' // none: a video, a file gone
   dlg.querySelector('.time').textContent = new Date(item.time).toLocaleString()
   const head = dlg.querySelector('.head')
   const link = (text, f) => Object.assign(document.createElement('a'), { href: '#', textContent: text, onclick: e => { e.preventDefault(); f() } })
@@ -72,7 +73,7 @@ const preview = async (item, root) => {
   const c = await api.getCaption(item)
   drawHead(c.head) // the profile's part, from the sidecar: shown, not edited
   ta.value = c.tags
-  ta.onchange = () => api.setCaption(item, ta.value)
+  ta.onchange = () => api.setCaption(item, ta.value).then(fresher) // the page's copy; the preview shows it already
   if (!dlg.open) { bar(true); dlg.showModal() }
   dlg.focus()
 }

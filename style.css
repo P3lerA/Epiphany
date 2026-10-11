@@ -264,9 +264,9 @@ h2 { font-size: 1.5rem; font-weight: 600; margin-bottom: 1rem }
 #instruments .status { margin-left: auto; color: var(--muted); font-size: .85rem }
 #instruments [data-egg] { user-select: none } /* clicked over and over, it would select itself */
 
-/* One button, one field, one switch, everywhere. */
-:is(#sites .creds, #instruments, #general .move) button, .meta .use { padding: .4rem .9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--field); transition: background .15s }
-:is(#sites .creds, #instruments, #general .move) button:hover, .meta .use:hover { background: var(--active) }
+/* One button, one field, one switch, everywhere: a settings row's button too, an instrument's page's (no weight: a key or the template keeps its own). */
+:where(.panel) button, .meta .use { padding: .4rem .9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--field); transition: background .15s }
+:where(.panel) button:hover, .meta .use:hover { background: var(--active) }
 .meta .use { color: var(--fg) }
 .meta .choose { display: flex; align-items: center; gap: .9rem } /* Use these tags, View post */
 .panel :is(input[type="text"], input[type="password"]), #plist :is(input, button), dialog textarea { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--rule); border-radius: 6px; padding: .4rem .75rem; outline: none; transition: border-color .15s }

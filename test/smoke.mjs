@@ -131,11 +131,11 @@ step('a field written by hand for several: the page and the heads follow, the ta
   assert.match(c.head, /kagamine rin, hatsune miku/)
   assert.equal(c.tags, 'solo, smiling') // an old name read as the current one; the .txt as written (above)
 })
-step('tags added to several: after what each .txt has, and the page (search, piles) sees them', async () => {
-  await js(`await api.addTags(items.filter(i => i.file.includes('booru')), 'blue_sky, solo')`)
+step('tags added to several: after what each .txt has, and the page (search, piles) sees them, one with no sidecar too', async () => {
+  await js(`await api.addTags(items.filter(i => /booru|saved/.test(i.file)), 'blue_sky, solo')`)
   assert.equal(fs.readFileSync(path.join(own, 'booru1.webp.txt'), 'utf8'), 'solo, smile, blue sky')
   assert.equal(fs.readFileSync(path.join(own, 'booru2.webp.txt'), 'utf8'), '1girl, solo, blue sky')
-  await until(`items.filter(i => i.tags?.split(', ').includes('blue_sky')).length === 2`, 'the added tag on the page')
+  await until(`items.filter(i => i.tags?.split(', ').includes('blue_sky')).length === 3`, 'the added tag on the page')
 })
 step('quality from the booru score, and off', async () => {
   const q = `items.find(i => i.file.endsWith('booru1.webp')).quality`
@@ -178,13 +178,15 @@ step('a path pasted (Copy as path) is imported as the file dropped would be', as
   await js(dt)
   await until(`items.length === 6`, 'imported')
 })
-step('a share line for a picture there already: what its sharer wrote goes on it, nothing pulled', async () => {
-  const code = Buffer.from(JSON.stringify({ page: 'https://example.com/post', name: 'booru2.webp', edit: { character: 'shared_one' }, tags: 'shared, tags' })).toString('base64url')
-  const line = `https://example.com/post epiphany:${code.slice(0, 9)}​${code.slice(9)}` // a chat app's invisible character in it
-  await js(`const d = new DataTransfer(); d.setData('text/plain', ${JSON.stringify(line)}); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true }))`)
+step('a share line for a picture there already: what its sharer wrote goes on it, nothing pulled; another of that name is left be', async () => {
+  const paste = (o, cut = 9) => { const code = Buffer.from(JSON.stringify(o)).toString('base64url'); return js(`const d = new DataTransfer(); d.setData('text/plain', ${JSON.stringify(`${o.page} epiphany:${code.slice(0, cut)}​${code.slice(cut)}`)}); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true }))`) } // a chat app's invisible character in it
+  await paste({ page: 'https://danbooru.donmai.us/posts/1', name: 'booru2.webp', edit: { character: 'shared_one' }, tags: 'shared, tags' }) // its own page (sites.js own)
   await until(`items.find(i => i.file.endsWith('booru2.webp')).character === 'shared_one'`, 'its field on the page')
   assert.equal(fs.readFileSync(path.join(own, 'booru2.webp.txt'), 'utf8'), 'shared, tags')
   assert.equal(await js(`return items.length`), 6) // nothing pulled
+  await paste({ page: 'https://example.com/other', name: 'booru2.webp', tags: 'not, these' }) // pulled instead: no gallery-dl here
+  await until(`taskLine.textContent.startsWith('Install gallery-dl')`, 'pulled, not taken for booru2')
+  assert.equal(fs.readFileSync(path.join(own, 'booru2.webp.txt'), 'utf8'), 'shared, tags')
 })
 step('local server: only the extension, only web URLs', async () => {
   const post = (body, headers = {}) => fetch(`http://127.0.0.1:${server}/`, { method: 'POST', body: JSON.stringify(body), headers })
@@ -199,8 +201,13 @@ step('the viewer: the library to a browser with the link, General only, nothing 
   const link = await js(`return $('#viewer code').textContent`), get = (p, o) => fetch(new URL(p, link), { redirect: 'manual', ...o })
   assert.equal((await get('/')).status, 404) // no cookie
   const cookie = (await get(link)).headers.get('set-cookie').split(';')[0], as = (p, o) => get(p, { ...o, headers: { cookie } })
+  assert.match(await as('/').then(r => r.text()), /img-src 'self'[\s\S]*instruments\/viewer\/viewer\.js[\s\S]*theme\.js[\s\S]*<textarea readonly/) // index.html's patches took
   const list = await as('/api/list').then(r => r.text()), [one] = JSON.parse(list)
   assert.deepEqual(JSON.parse(list).map(i => i.rating), ['g', 'g']) // booru1, booru2; the rest unrated
+  assert.deepEqual(await as('/api/projects').then(r => r.json()), ['default']) // not 'old': none of its pictures out
+  await js(`s.viewer.all = s.safe = true; await save()`)
+  assert.deepEqual(await as('/api/list').then(r => r.json()).then(l => l.map(i => i.rating)), ['g', 'g']) // Safe mode: General only all the same
+  await js(`s.viewer.all = s.safe = false; await save()`)
   assert.ok(!/file:|[A-Z]:\\\\/i.test(list), 'a path in the list')
   assert.equal((await as(one.thumb)).headers.get('content-type'), 'image/jpeg')
   assert.equal((await as(one.url)).headers.get('content-type'), 'image/webp')
