@@ -99,6 +99,9 @@ const rating = j => {
   const four = j.category === 'danbooru' || j.category === 'gelbooru' // elsewhere s = safe
   return r.startsWith('safe') || (!four && r === 's') ? 'g' : r.startsWith('r-18') ? 'e' : (r[0] ?? '') // pixiv: General, R-18, R-18G
 }
+// Two ratings two steps or more apart (general and questionable, sensitive and explicit): two pictures, one an edit of the other most
+// likely (undressed, decensored). Sites rate in steps of their own (yande.re's safe is general or sensitive): one step is the same.
+const apart = (a, b) => /^[gsqe]$/.test(a) && /^[gsqe]$/.test(b) && Math.abs('gsqe'.indexOf(a) - 'gsqe'.indexOf(b)) > 1
 
 // Where a picture's tags come from: a booru match looked up for a non-booru source, the booru it was pulled from, or the tagger's guess.
 const source = j => j.booru ?? (j.tagger && !BOORU.has(j.category) ? tagger.post(j.tagger) : j)
@@ -122,7 +125,7 @@ const info = (item, prof = profile()) => {
   const sets = cands?.map(c => new Set(words(c.post.tag_string_general)))
   // A candidate's thumb, which the sidecar names (an older one keeps its path), in the picture's own thumbs.
   const cand = c => c.thumb && path.join(inner(path.dirname(item.file)), 'thumbs', path.win32.basename(c.thumb))
-  const candidates = cands?.map((c, i) => ({ score: c.score, tagger: c.tagger, url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && !cands[k].tagger && o.has(t))) }))
+  const candidates = cands?.map((c, i) => ({ score: c.score, tagger: c.tagger, rating: rating(c.post), url: cand(c) && fs.existsSync(cand(c)) ? pathToFileURL(cand(c)).href : c.post.preview_file_url ?? c.post.preview_url, head: caption(prof, meta(c.post)), tags: tagLine(meta(c.post).tags), post: postUrl(c.post), plus: [...sets[i]].filter(t => !sets.some((o, k) => k !== i && !cands[k].tagger && o.has(t))) }))
   // The post the caption's tags came from: the matched one for lookups, the pulled one for booru pulls (a tag search's page URL isn't it).
   const p = j.booru ?? (BOORU.has(j.category) ? j : null), from = p && { site: p.category, url: postUrl(p) }
   const m = facts(j)
@@ -295,8 +298,9 @@ const lookup = async (j, file, say = () => {}) => { // say: the step it is on, f
       for (const c of await iqdbOrg(field => form(field, b))) if (!found.some(f => f.post.category === c.post.category && f.post.id === c.post.id)) found.push(c)
     }
     const near = found.filter(x => x.score >= 70).sort((a, b) => b.score - a.score || before(a.post.category, b.post.category)).slice(0, 4)
-    // Settings decide how sure a similarity match must be to skip the human; exact id/md5 hits above never ask.
-    if (near.length && near[0].score >= settings().accept && (near.length === 1 || near[0].score - near[1].score >= 15)) hit = near[0].post
+    // Settings decide how sure a similarity match must be to skip the human; exact id/md5 hits above never ask, one rated apart from
+    // the picture (an edit of it: the eye tells, by the letter on its tile) always does.
+    if (near.length && near[0].score >= settings().accept && (near.length === 1 || near[0].score - near[1].score >= 15) && !apart(rating(near[0].post), rating(j))) hit = near[0].post
     else if (near.length && !BOORU.has(j.category)) { // a booru's picture keeps its own tags over close calls
       j.candidates = near
       // Their preview thumbnails, fetched here (Chromium's stack, proven against the CDN) and kept beside our own thumbs; one that

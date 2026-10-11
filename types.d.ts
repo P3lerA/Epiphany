@@ -13,7 +13,7 @@ interface Item {
   artist?: string; character?: string; copyright?: string; tags?: string // comma-joined, underscores kept (artist: 'a, @b')
   quality?: string // written by hand, or the profile's word for the booru score
   tagged: 'booru' | 'unsure' | 'tagger' | 'none' // tagger: no booru has it, the tagger guessed
-  candidates?: { score?: number; tagger?: boolean; url?: string; head: string; tags: string; post?: string; plus: string[] }[] // close matches waiting for a pick, then the tagger's guess
+  candidates?: { score?: number; tagger?: boolean; rating: Item['rating']; url?: string; head: string; tags: string; post?: string; plus: string[] }[] // close matches waiting for a pick, then the tagger's guess
   from?: { site: string; url?: string } // the booru post the tags came from
   replace?: true // onSaved: same picture, fresher facts
 }

@@ -49,7 +49,7 @@ const preview = async (item, root) => {
   use.hidden = post.hidden = true
   picks.replaceChildren(...(item.candidates ?? []).map((c, i) => {
     const b = document.createElement('button')
-    b.innerHTML = `<img${c.url ? ` src="${esc(c.url)}"` : ''}><span>${c.tagger ? 'tagger' : `${c.score}%`}  +${c.plus.length}</span>`
+    b.innerHTML = `<img${c.url ? ` src="${esc(c.url)}"` : ''}>${c.rating ? `<b>${esc(c.rating)}</b>` : ''}<span>${c.tagger ? 'tagger' : `${c.score}%`}  +${c.plus.length}</span>` // its rating: the tagger's is the picture's
     b.title = c.plus.join(', ') || 'no tags of its own'
     b.onclick = () => {
       picks.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b))
