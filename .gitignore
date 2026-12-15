@@ -11,3 +11,4 @@ models/
 debug/
 design/
 .claude/skills/
+.DS_Store
